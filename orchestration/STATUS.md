@@ -4,14 +4,14 @@ Last update: 2026-12-07. **Orchestration running.** Repo: https://github.com/V3R
 
 ## Next step
 
-Wave 1 running: T2 merged; T1 ‖ T3 implementers still working. Delegated (Sonnet 5.5, effort high, worktrees) from a thread in the repo's own T3 project. On each report: check the report sections (§8.1), then start a fresh Opus reviewer per §7.
+Wave 1 running: T2 merged; T1 in review; T3 implementing. Delegated (Sonnet 5.5, effort high, worktrees) from a thread in the repo's own T3 project. On each report: check the report sections (§8.1), then start a fresh Opus reviewer per §7.
 
 ## Tasks
 
 | Task | State | Branch | Delegate | Review round | Note |
 |---|---|---|---|---|---|
 | T0 | done | main | orchestrator | n/a | bun install + nitro-ui prepare OK; deviations D-1…D-5 |
-| T1 | implementing | task/T1-link | delegate `wave1-T1-r0` | 0 | brief: briefs/T1.md |
+| T1 | in review | task/T1-link | `wave1-T1-r0`; reviewer `rev-T1-r1` | 1 | report in (2e963e7); 90 pass / 1 skip; 20 MiB flake fixed |
 | T2 | done | main | `wave1-T2-r0`; reviewer `rev-T2-r1` | 1 | PASS (reviews/T2-r1.md); orchestrator fixed 3 minors + 2 nits (5563dc8); merged |
 | T3 | implementing | task/T3-core | delegate `wave1-T3-r0` | 0 | brief: briefs/T3.md |
 | T4 | blocked (T1, T3) | | | | |
