@@ -1,4 +1,3 @@
-// The contract of SPEC §8.1, through the exported C ABI, one bullet at a time.
 #include "support.hpp"
 #include "third_party.h"
 
@@ -21,7 +20,6 @@ struct Abi : Harness {
   ~Abi() { setCApiCore(nullptr); }
 };
 
-/** Everything a callback saw. It copies, since the pointers die with the call. */
 struct Seen {
   Core* core = nullptr;
   std::mutex mutex;
@@ -60,13 +58,12 @@ void onEnabled(void* user, int enabled) {
   static_cast<Seen*>(user)->add(enabled != 0 ? "1" : "0");
 }
 
-} // namespace
+}
 
 TEST(abi_versioning_by_size_and_symbol) {
   Abi h;
   CHECK_EQ(h.api->version, 1u);
   CHECK_EQ(h.api->size, sizeof(nd_api_v1));
-  // How a module guards a field added after the first release of v1.
   CHECK(h.api->size >= offsetof(nd_api_v1, set_enabled_listener) + sizeof(h.api->set_enabled_listener));
   CHECK(h.api->register_domain && h.api->emit && h.api->subscribe && h.api->call && h.api->unregister_domain &&
         h.api->unsubscribe && h.api->is_enabled && h.api->set_enabled_listener);
@@ -93,7 +90,6 @@ TEST(abi_strings_are_copied_on_the_way_in_and_checked) {
   Abi h;
   h.connect();
   {
-    // The caller may reuse its buffers as soon as the function returns.
     std::string domain = "Acme";
     std::string event = "saved";
     std::string params = "{\"s\":\"zażółć\"}";
@@ -115,7 +111,6 @@ TEST(abi_strings_are_copied_on_the_way_in_and_checked) {
   CHECK_EQ(invalid.size(), 1u);
   CHECK(invalid[0].starts_with("InvalidParams: "));
 
-  // NULL arguments do nothing.
   h.api->emit(nullptr, "x", nullptr);
   h.api->emit("Acme", nullptr, nullptr);
   h.api->call(nullptr, nullptr, nullptr, nullptr);
@@ -224,7 +219,7 @@ TEST(abi_reply_works_later_from_any_thread_and_only_once) {
     std::fill(result.begin(), result.end(), 'x');
   }).join();
   CHECK_EQ(h.only(), "{\"id\":1,\"result\":{\"done\":true}}");
-  seen.reply(seen.replyContext, "2", nullptr); // a mistake of the module; ignored
+  seen.reply(seen.replyContext, "2", nullptr);
   CHECK(h.sent().empty());
 
   const auto answer = [&](int id, const char* result, const char* error) {
@@ -261,7 +256,6 @@ TEST(abi_replies_from_many_threads_each_arrive_once) {
   std::vector<std::thread> threads;
   for (int t = 0; t < 4; t++) {
     threads.emplace_back([&] {
-      // Every thread answers every request: three of the four answers are duplicates.
       for (const auto& [reply, context] : pending.all) reply(context, "1", nullptr);
     });
   }
@@ -272,7 +266,7 @@ TEST(abi_replies_from_many_threads_each_arrive_once) {
 TEST(abi_callbacks_run_on_the_routing_thread) {
   Abi h;
   Seen seen;
-  seen.core = &h.core; // `add` checks the thread of every callback
+  seen.core = &h.core;
   CHECK(!h.core.routingThread().isCurrent());
   CHECK_EQ(h.api->register_domain("Acme", keepReply, &seen), 0);
   CHECK(h.api->subscribe("Hub.broadcast", onEvent, &seen) > 0);
@@ -280,11 +274,11 @@ TEST(abi_callbacks_run_on_the_routing_thread) {
   h.connect();
   h.receive("{\"method\":\"Hub.broadcast\"}");
   h.receive("{\"id\":1,\"method\":\"Acme.enable\"}");
-  h.api->call("Acme.local", nullptr, onResult, &seen); // from this thread
+  h.api->call("Acme.local", nullptr, onResult, &seen);
   h.settle();
   std::thread([&] { seen.reply(seen.replyContext, "7", nullptr); }).join();
   h.settle();
-  h.disconnect(); // enabled listener again, though a platform thread closed the socket
+  h.disconnect();
   h.api->call("Hub.time", nullptr, onResult, &seen);
   h.settle();
   CHECK_EQ(seen.take(), (std::vector<std::string>{"Hub.broadcast null", "1", "Acme.local null", "ok 7", "0",
@@ -332,7 +326,6 @@ TEST(abi_register_and_unregister) {
   for (const char* name : {"Device", "Target", "Hub", "Log", "Network", "ViewTree", "Screenshot", "acme", ""}) {
     CHECK_EQ(h.api->register_domain(name, keepReply, &seen), -1);
   }
-  // A module cannot remove a domain it could not have registered.
   CHECK(h.core.registerDomain("Log", 1, echo()));
   CHECK_EQ(h.api->unregister_domain("Log"), -1);
   const int runtime = h.core.runtimeCreated();
@@ -391,7 +384,6 @@ TEST(abi_user_is_not_touched_after_removal) {
   h.api->set_enabled_listener("Acme", onEnabled, seen);
   h.connect();
   h.receive("{\"id\":1,\"method\":\"Acme.enable\"}");
-  // Work already queued for the routing thread must not reach the callbacks either.
   std::promise<void> release;
   auto released = release.get_future().share();
   h.core.routingThread().post([released] { released.wait(); });
@@ -401,7 +393,7 @@ TEST(abi_user_is_not_touched_after_removal) {
   CHECK_EQ(h.api->unsubscribe(subscription), 0);
   h.api->set_enabled_listener("Acme", nullptr, nullptr);
   CHECK_EQ(h.api->unregister_domain("Acme"), 0);
-  delete seen; // AddressSanitizer reports any later use
+  delete seen;
   release.set_value();
   h.settle();
 }
@@ -429,7 +421,7 @@ TEST(abi_removal_from_another_thread_waits_for_the_running_callback) {
       CHECK(gate.left.load());
       returned = true;
     });
-    std::this_thread::sleep_for(50ms); // give a core that does not wait the chance to return
+    std::this_thread::sleep_for(50ms);
     CHECK(!returned.load());
     gate.release.set_value();
     remover.join();
@@ -508,7 +500,7 @@ TEST(abi_delivery_while_disconnected) {
   h.api->emit("Acme", "lost", "{}");
   h.api->call("Hub.time", nullptr, onResult, &seen);
   h.api->call("Hub.time", nullptr, nullptr, nullptr);
-  h.settle(); // no clock movement: the error is immediate
+  h.settle();
   CHECK_EQ(seen.take(), std::vector<std::string>{"TargetUnavailable: not connected"});
   third_party_bind();
   h.api->call("AcmeSample.ping", nullptr, onResult, &seen);

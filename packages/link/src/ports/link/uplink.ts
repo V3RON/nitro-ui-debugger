@@ -1,4 +1,3 @@
-// Trimmed from simlock e2a48daa src/ports/link/uplink.ts: lines 52-63 (port types) and 198-337 (createConnectionPair + PairedConnection) verbatim.
 import { subscribeListener, type IpcConnection } from "./ipc.js";
 
 export interface UplinkTransportConnection extends IpcConnection {
@@ -29,8 +28,6 @@ type PairedMessage =
 class PairedConnection implements MemoryTransportConnection {
   readonly #closeListeners = new Set<() => void>();
   readonly #dataListeners = new Set<(chunk: string) => void>();
-  /** why: Buffered until the first `onData`, exactly as the WebSocket adapter does and as a real
-   * socket does: the peer may write before this end has been handed to whoever reads it. */
   readonly #pending: string[] = [];
   readonly #errorListeners = new Set<(error: Error) => void>();
   readonly #binaryListeners = new Set<(bytes: Uint8Array) => void>();
@@ -60,8 +57,6 @@ class PairedConnection implements MemoryTransportConnection {
 
   onClose(listener: () => void): () => void {
     if (this.#closed) {
-      // why: A listener attached after the close would otherwise never fire, and consumers attach
-      // `onClose` after construction -- an in-memory pair can close in between.
       listener();
       return () => {};
     }

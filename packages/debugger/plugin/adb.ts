@@ -1,17 +1,12 @@
-/** `adb reverse` of the hub port for every Android device, following `adb track-devices` (§7.3). */
-
 import type { Clock, Logger, TimerHandle } from 'nitro-ui-debugger-link'
 
 export interface AdbRunner {
-  /** Runs `adb <args>` to completion. */
   run(args: string[]): Promise<{ exitCode: number; stdout: string; stderr: string }>
-  /** Runs `adb track-devices`. `onUpdate` fires on every change of the device list, `onExit` when it ends. */
   track(onUpdate: () => void, onExit: () => void): { stop(): void }
 }
 
 const RESTART_DELAY_MS = 5_000
 
-/** The adb on PATH, as NitroUI's CLI finds it; undefined without one. */
 export function systemAdb(path: string | null = Bun.which('adb')): AdbRunner | undefined {
   if (path === null) return undefined
   return {
@@ -35,7 +30,6 @@ export function systemAdb(path: string | null = Bun.which('adb')): AdbRunner | u
           for await (const _chunk of child.stdout) if (!stopped) onUpdate()
           await child.exited
         } catch {
-          // A broken pipe ends the tracking like an exit does.
         } finally {
           process.off('exit', kill)
           if (!stopped) onExit()
@@ -51,7 +45,6 @@ export function systemAdb(path: string | null = Bun.which('adb')): AdbRunner | u
   }
 }
 
-/** Serials `adb devices` lists as ready. */
 export function parseDevices(output: string): string[] {
   return output.split('\n').flatMap((line) => {
     const [serial, state] = line.trim().split(/\s+/)
@@ -66,7 +59,6 @@ export function reverseForDevices(adb: AdbRunner, port: number, logger: Logger, 
   let syncing = false
   let dirty = false
   let failing = false
-  /** serials already reported, so each is logged once per appearance */
   let reported = new Set<string>()
 
   const reportFailure = (message: string) => {
@@ -75,8 +67,6 @@ export function reverseForDevices(adb: AdbRunner, port: number, logger: Logger, 
     failing = true
   }
 
-  // The list is read with `adb devices` instead of from the tracker's output, whose framing varies.
-  // Reversing again is harmless, so every device is reversed on every change.
   const sync = async () => {
     dirty = true
     if (syncing) return

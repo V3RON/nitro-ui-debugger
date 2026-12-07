@@ -1,5 +1,3 @@
-// The link under the core: channels for native domains, the acknowledgement signal, the timers and
-// the threads. The hub's side is a wire::Link in gateway mode.
 #include "link_support.hpp"
 
 #include "session/JsSession.hpp"
@@ -20,7 +18,6 @@ std::vector<uint8_t> pattern(size_t length, uint32_t seed) {
   return bytes;
 }
 
-/** Everything read from one channel by the hub's side. */
 struct Download {
   std::shared_ptr<wire::Stream> stream;
   std::vector<uint8_t> bytes;
@@ -50,7 +47,6 @@ struct LinkHarness {
   std::shared_ptr<WireSocket> socket;
   uint64_t connection = 0;
   std::atomic<int> ids{0};
-  /** The bytes of the greeting: pings count every byte since the socket opened. */
   size_t greetingBytes = 0;
 
   LinkHarness()
@@ -66,14 +62,13 @@ struct LinkHarness {
 
   void settle() { core.routingThread().waitIdle(); }
 
-  /** Opens a socket and takes the greeting off it. */
   void connect(bool pingCarriesPayload = true) {
     socket = std::make_shared<WireSocket>(pingCarriesPayload);
     connection = core.transportOpened(socket, "ws://localhost:9230/device");
     CHECK(connection != 0);
     settle();
     const auto greeting = socket->take();
-    CHECK_EQ(greeting.size(), 2u); // hello, and the ping that measures it
+    CHECK_EQ(greeting.size(), 2u);
     CHECK(contains(greeting[0].text, "Device.hello"));
     CHECK(greeting[1].kind == Kind::Ping);
     greetingBytes = greeting[0].text.size();
@@ -101,7 +96,6 @@ struct LinkHarness {
     settle();
   }
 
-  /** What was sent must be pings; answers them, as the hub's WebSocket would. */
   void answerPings() {
     for (const auto& message : sent()) {
       CHECK(message.kind == Kind::Ping);
@@ -115,12 +109,10 @@ struct LinkHarness {
   }
 };
 
-/** The hub: answers pings, accepts what the replies name and reads it. */
 struct Hub {
   PureLink pure{"h", false};
   LinkHarness& device;
   bool reading = true;
-  /** Everything the device sent, pings aside. */
   std::vector<wire::Outbound> log;
   std::vector<std::string> replies;
   std::map<std::string, std::shared_ptr<Download>> downloads;
@@ -140,7 +132,7 @@ struct Hub {
       replies.push_back(message.text);
       for (const std::string& id : parsed->channels) {
         auto stream = pure.link->accept(id);
-        CHECK(stream != nullptr); // OPEN came before the message that names the channel
+        CHECK(stream != nullptr);
         auto download = std::make_shared<Download>();
         download->stream = stream;
         downloads[id] = download;
@@ -150,7 +142,6 @@ struct Hub {
     log.push_back(std::move(message));
   }
 
-  /** Sends what the hub's link has to send. */
   bool flush() {
     const auto out = pure.run();
     for (const auto& message : out) {
@@ -161,7 +152,6 @@ struct Hub {
     return !out.empty();
   }
 
-  /** Carries messages both ways until nothing moves. */
   void exchange() {
     while (true) {
       device.settle();
@@ -180,7 +170,6 @@ struct Hub {
   }
 };
 
-/** A domain that keeps the requests it gets, for the test to serve. */
 struct Held {
   std::mutex mutex;
   std::condition_variable arrived;
@@ -203,7 +192,6 @@ struct Held {
   }
 };
 
-/** What a channel's callbacks said, in order. */
 struct Said {
   std::mutex mutex;
   std::vector<std::string> values;
@@ -228,7 +216,7 @@ struct Said {
   }
 };
 
-} // namespace
+}
 
 TEST(a_native_domain_replies_with_a_channel) {
   LinkHarness h;
@@ -244,17 +232,14 @@ TEST(a_native_domain_replies_with_a_channel) {
   h.receive(R"({"id":7,"method":"AcmeHeap.snapshot"})");
   hub.exchange();
 
-  // OPEN, then the JSON that names the channel, then STOP (a blob is never read back), then DATA up
-  // to the window and no further.
   CHECK(hub.log.size() > 3);
-  CHECK_EQ(describeFrame(hub.log[0].bytes), std::string("bin 01000000016431")); // OPEN 1 "d1"
+  CHECK_EQ(describeFrame(hub.log[0].bytes), std::string("bin 01000000016431"));
   CHECK_EQ(hub.log[1].text, std::string(R"({"id":7,"result":{"snapshot":{"channel":0}},"channels":["d1"]})"));
-  CHECK_EQ(describeFrame(hub.log[2].bytes), std::string("bin 0400000001")); // STOP 1
+  CHECK_EQ(describeFrame(hub.log[2].bytes), std::string("bin 0400000001"));
   CHECK_EQ(hub.log.size(), 3u + 64u);
   for (size_t i = 3; i < hub.log.size(); i++) CHECK_EQ(int(hub.log[i].bytes[0]), 2);
   CHECK_EQ(hub.dataBytes(), 4 * MiB);
 
-  // Reading gives credit, and the rest follows, then END.
   readAll(hub.downloads["d1"]);
   hub.exchange();
   CHECK_EQ(hub.dataBytes(), 10 * MiB);
@@ -266,8 +251,6 @@ TEST(a_native_domain_replies_with_a_channel) {
   CHECK(hub.pure.warnings.empty());
 }
 
-// A handler on another thread: the routing thread writes what it has before the reply is made. The
-// hub must still find the channel when the reply names it.
 TEST(a_blob_whose_reply_comes_later_is_still_there_to_accept) {
   LinkHarness h;
   Held held;
@@ -280,7 +263,7 @@ TEST(a_blob_whose_reply_comes_later_is_still_there_to_accept) {
     const auto blob = pattern(size, 3);
     const auto id = h.core.sendBlob(request, blob);
     CHECK(id.has_value());
-    hub.exchange(); // OPEN, the data and END are all gone before the reply
+    hub.exchange();
     respond(Result::success("{}", {*id}));
     hub.exchange();
     CHECK(hub.downloads[*id]->done);
@@ -290,7 +273,6 @@ TEST(a_blob_whose_reply_comes_later_is_still_there_to_accept) {
   CHECK(hub.pure.warnings.empty());
 }
 
-// The hub accepts each blob and neither reads nor ends it: the slot must free anyway (§5.5).
 TEST(blob_slots_free_without_the_reader_ending_its_direction) {
   LinkHarness h;
   CHECK(h.core.registerDomain("AcmeShot", 1, [&](const Request& request, Responder respond) {
@@ -305,7 +287,7 @@ TEST(blob_slots_free_without_the_reader_ending_its_direction) {
     h.receive("{\"id\":" + std::to_string(i) + ",\"method\":\"AcmeShot.a\"}");
     hub.exchange();
   }
-  CHECK_EQ(hub.replies.size(), 1u + 150u - 1u); // the greeting was taken by `connect`
+  CHECK_EQ(hub.replies.size(), 1u + 150u - 1u);
   CHECK_EQ(hub.downloads.size(), 150u);
   CHECK_EQ(hub.pure.link->openChannels(), 0u);
   CHECK(hub.pure.warnings.empty());
@@ -331,13 +313,13 @@ TEST(a_stop_waits_for_the_message_that_names_its_channel) {
     }
     return out;
   };
-  CHECK_EQ(frames(), (std::vector<std::string>{"0100000001", "0100000003"})); // the two OPENs
-  CHECK_EQ(said.take(), std::vector<std::string>{"read end"});              // this side stopped at once
-  h.core.emit("AcmeStop", "progress", std::string("\"d1\""));               // names no channel
+  CHECK_EQ(frames(), (std::vector<std::string>{"0100000001", "0100000003"}));
+  CHECK_EQ(said.take(), std::vector<std::string>{"read end"});
+  h.core.emit("AcmeStop", "progress", std::string("\"d1\""));
   CHECK_EQ(frames(), std::vector<std::string>{"text"});
   respond(Result::success("{}", {first->id(), second->id()}));
   CHECK_EQ(frames(), (std::vector<std::string>{"text", "0400000001"}));
-  second->stop(); // already named
+  second->stop();
   CHECK_EQ(frames(), std::vector<std::string>{"0400000003"});
 }
 
@@ -345,7 +327,7 @@ TEST(js_send_blob_goes_out_on_the_link) {
   LinkHarness h;
   h.connect();
   Hub hub(h);
-  hub.reading = false; // no end from the reader while the blobs go out, so only STOP frees their slots
+  hub.reading = false;
   std::deque<std::function<void()>> js;
   std::mutex jsMutex;
   JsSession session(h.core, makeBlobSink(h.core));
@@ -388,16 +370,15 @@ TEST(a_socket_that_cannot_ping_is_logged_once_per_connection) {
       return contains(line, "does not implement sendPing") && contains(line, "bulk data will stop");
     });
   };
-  h.connect(); // a socket that pings
+  h.connect();
   h.receive(R"({"id":1,"method":"Device.state"})");
   CHECK_EQ(reports(), 0);
 
   for (int socket = 1; socket <= 2; socket++) {
-    const auto silent = std::make_shared<FakeTransport>(); // keeps Transport's own sendPing
+    const auto silent = std::make_shared<FakeTransport>();
     const uint64_t connection = h.core.transportOpened(silent, "ws://localhost:9230/device");
     h.settle();
-    CHECK_EQ(reports(), socket); // with the greeting, the first thing to be acknowledged
-    // The link asks again for every pong it cannot place.
+    CHECK_EQ(reports(), socket);
     for (int i = 0; i < 3; i++) {
       h.core.transportPong(connection, std::string("hb"));
       h.core.transportText(connection, R"({"id":1,"method":"Device.state"})");
@@ -423,7 +404,6 @@ TEST(a_handler_writes_with_backpressure) {
   const auto whole = pattern(9 * MiB, 2);
   std::atomic<size_t> offset{0};
   std::atomic<bool> ended{false};
-  // Each chunk is written once the one before it is in the window.
   std::function<void()> next = [&] {
     if (offset == whole.size()) {
       channel->end([&](std::optional<ChannelError> error) { ended = !error; });
@@ -485,7 +465,6 @@ TEST(channels_belong_to_a_request_from_the_current_socket) {
   Held held;
   held.serve(h.core, "AcmeHeld");
 
-  // A call from this device has no wire to put a channel on.
   Results results;
   h.core.call("AcmeHeld.local", std::nullopt, results.completion());
   const auto [local, answerLocal] = held.take();
@@ -498,12 +477,11 @@ TEST(channels_belong_to_a_request_from_the_current_socket) {
   CHECK(h.core.openChannel(local) == nullptr);
   CHECK(h.core.openChannel(old) != nullptr);
 
-  h.connect(); // replaced
+  h.connect();
   CHECK(h.core.openChannel(old) == nullptr);
   CHECK(!h.core.sendBlob(old, pattern(10, 0)).has_value());
   CHECK(h.core.acceptChannel(old, "x") == nullptr);
 
-  // And a core without a link has no channels.
   Harness plain;
   Held other;
   other.serve(plain.core, "AcmeHeld");
@@ -530,7 +508,7 @@ TEST(a_device_has_at_most_64_channels_open) {
   CHECK(h.core.openChannel(request) == nullptr);
   CHECK(!h.core.sendBlob(request, pattern(1, 0)).has_value());
   respond(Result::success("{}", ids));
-  hub.exchange(); // the hub reads each one and ends its side, which frees the slots
+  hub.exchange();
   CHECK(h.core.openChannel(request) != nullptr);
 }
 
@@ -567,7 +545,7 @@ TEST(a_lost_socket_fails_its_channels_and_the_next_one_starts_clean) {
   const auto sent = h.sent();
   CHECK_EQ(sent.size(), 2u);
   CHECK_EQ(int(sent[0].bytes[0]), 1);
-  CHECK_EQ(wire::getU32(sent[0].bytes.data() + 1), 1u); // numbered from 1 again
+  CHECK_EQ(wire::getU32(sent[0].bytes.data() + 1), 1u);
 }
 
 TEST(replacing_a_socket_fails_the_old_one_s_channels) {
@@ -593,16 +571,14 @@ TEST(the_accept_and_stall_timers_run_on_the_core_s_clock) {
   Hub hub(h);
   hub.reading = false;
 
-  // A channel from the hub that no handler accepts.
   auto unwanted = hub.pure.link->tryOpen();
   hub.exchange();
   h.advance(29'999ms);
-  h.answerPings(); // the heartbeat's, and nothing else
+  h.answerPings();
   h.advance(1ms);
   hub.exchange();
   CHECK_EQ(toHex(hub.log.back().bytes.data(), hub.log.back().bytes.size()), std::string("060000000203"));
 
-  // A writer the hub never reads. The first timer is gone by now; this one is armed anew.
   h.receive(R"({"id":1,"method":"AcmeSlow.a"})");
   const auto [request, respond] = held.take();
   const auto channel = h.core.openChannel(request);
@@ -626,7 +602,6 @@ TEST(unsent_is_what_the_peer_has_not_acknowledged) {
   h.receive(R"({"id":1,"method":"AcmeAck.a"})");
   const auto [request, respond] = held.take();
   h.core.sendBlob(request, pattern(1 * MiB, 0));
-  // OPEN, a ping for it, then bulk up to the mark.
   const auto first = h.sent();
   CHECK_EQ(first.size(), 2u + 4u);
   CHECK(first[1].kind == Kind::Ping);
@@ -634,7 +609,6 @@ TEST(unsent_is_what_the_peer_has_not_acknowledged) {
   CHECK_EQ(first[1].text, std::to_string(h.greetingBytes + open));
   CHECK_EQ(h.link->unsentBytes(h.connection), open + 4 * 65'541);
 
-  // A pong for something else asks again, with everything sent by now.
   h.pong("hb");
   const auto asked = h.sent();
   CHECK_EQ(asked.size(), 1u);
@@ -655,15 +629,12 @@ TEST(a_ping_without_a_payload_records_the_count_when_it_goes_out) {
   const auto first = h.sent();
   CHECK_EQ(first.size(), 2u + 4u);
 
-  // The ping went out after OPEN, so its pong acknowledges OPEN and not the data behind it: four
-  // DATA are still over the mark, and nothing but the next ping goes out.
   h.pong(std::nullopt);
   const auto second = h.sent();
   CHECK_EQ(second.size(), 1u);
   CHECK(second[0].kind == Kind::Ping);
   CHECK_EQ(h.link->unsentBytes(h.connection), 4 * 65'541);
 
-  // That ping went out after all four, so its pong lets the next four through, with a ping.
   h.pong(std::nullopt);
   CHECK_EQ(h.sent().size(), 4u + 1u);
   CHECK_EQ(h.link->unsentBytes(h.connection), 4 * 65'541);
@@ -728,9 +699,8 @@ TEST(a_channel_can_outlive_the_core) {
   channel->abort();
   channel->stop();
   CHECK_EQ(channel->credit(), 0u);
-  CHECK(said.take().empty()); // callbacks are dropped, not run
+  CHECK(said.take().empty());
 
-  // Nor kept: the link would hold what they captured for as long as it lives.
   auto captured = std::make_shared<int>(0);
   const std::weak_ptr<int> held = captured;
   for (int i = 0; i < 3; i++) {
@@ -743,17 +713,13 @@ TEST(a_channel_can_outlive_the_core) {
   CHECK(held.expired());
 }
 
-// ---- Threads ----
-
-// The routing thread, a platform thread delivering frames and pongs, and handler threads writing
-// to channels, all at once. TSan is what this is for.
 TEST(handler_threads_write_while_the_platform_delivers) {
   LinkHarness h;
   Held held;
   held.serve(h.core, "AcmeBusy");
   h.connect();
   constexpr int kWriters = 4;
-  constexpr int kEach = 24; // 96 channels over 64 slots
+  constexpr int kEach = 24;
 
   std::atomic<bool> stop{false};
   std::atomic<int> intact{0};
@@ -869,7 +835,6 @@ TEST(sockets_come_and_go_while_threads_write) {
   for (auto& writer : writers) writer.join();
   CHECK(opened > 0);
 
-  // After all that, a new socket still carries a blob.
   held.requests.clear();
   h.connect();
   Hub hub(h);

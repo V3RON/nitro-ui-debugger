@@ -35,7 +35,6 @@ function linkOver(transport: UplinkTransportConnection, end: "worker" | "gateway
   return { link, logger };
 }
 
-/** a server socket that records what is sent and answers nothing by itself */
 function fakeSocket(options: { refusePings?: number } = {}) {
   const sent: (string | Uint8Array)[] = [];
   const pings: string[] = [];
@@ -101,15 +100,12 @@ describe("bun adapters: acknowledgement", () => {
     void transport.writeBinary(new Uint8Array(10));
     void transport.writeBinary(new Uint8Array(10));
 
-    // A count never pinged acknowledges nothing; the unmatched pong only asks again.
     pong("20");
     expect(transport.unsentBytes).toBe(20);
-    // Bun's own keepalive pings are empty, and so are their pongs.
     pong("");
     pong("junk");
 
     expect(transport.unsentBytes).toBe(20);
-    // Each unmatched pong asks again, with the current count.
     expect(pings).toEqual(["10", "20", "20", "20"]);
   });
 
@@ -120,13 +116,11 @@ describe("bun adapters: acknowledgement", () => {
     void transport.writeBinary(new Uint8Array(10));
     void transport.writeBinary(new Uint8Array(10));
 
-    // The peer answered a heartbeat but never our probe "10".
     expect(transport.heartbeat()).toBe(true);
     pong("hb");
     expect(pings).toEqual(["10", "hb", "20"]);
     pong("20");
     expect(transport.unsentBytes).toBe(0);
-    // A late answer to the old probe changes nothing.
     pong("10");
     expect(transport.unsentBytes).toBe(0);
     expect(pongs).toBe(3);
@@ -207,7 +201,6 @@ describe("bun adapters: over a real WebSocket", () => {
       const chunk = new Uint8Array(64 * KiB);
 
       const writes = Array.from({ length: 128 }, () => connection.writeBinary(chunk));
-      // Nothing can be acknowledged before this code yields.
       expect(connection.unsentBytes).toBe(8 * MiB);
       await Promise.all(writes);
 
@@ -270,10 +263,6 @@ describe("bun adapters: over a real WebSocket", () => {
 });
 
 describe("bun adapters: JSON ahead of bulk data on a slow network", () => {
-  // The bound is in bytes, not milliseconds: what a JSON message waits behind is the channel data
-  // handed to the transport that the peer has not received. The scheduler stops at 256 KiB unsent,
-  // one 64 KiB message past which is the most it can add. Counting only the local buffer would leave
-  // megabytes in the kernel's socket buffers instead.
   const BOUND = 256 * KiB + 64 * KiB;
 
   for (const sender of ["worker", "gateway"] as const) {
@@ -313,7 +302,6 @@ describe("bun adapters: JSON ahead of bulk data on a slow network", () => {
 
       expect(got).toEqual({ hash: patternHash(total), length: total });
       expect(Math.max(...ahead)).toBeLessThanOrEqual(BOUND);
-      // The link really was loaded, and JSON went through while the bytes were still streaming.
       expect(Math.max(...ahead)).toBeGreaterThanOrEqual(128 * KiB);
       expect(receivedDuringTransfer).toBeGreaterThan(5);
     }, 30_000);

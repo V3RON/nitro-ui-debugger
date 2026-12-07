@@ -1,4 +1,3 @@
-// Handshake, origins, limits, duplicate keys, heartbeat, slow peers, and the hub's own lifecycle.
 import { describe, expect, it } from 'bun:test'
 import { HEARTBEAT_INTERVAL_MS, HEARTBEAT_MAX_MISSED_PONGS } from 'nitro-ui-debugger-protocol'
 import { deviceKey } from 'nitro-ui-debugger-protocol/device-key'
@@ -21,7 +20,6 @@ import {
 
 const KEY = deviceKey('ios', 'stable-1', 'com.example.app')
 
-/** Opens a socket, sends `first`, and returns the close code. */
 function closeCode(url: string, ...frames: (string | Uint8Array<ArrayBuffer>)[]): Promise<number> {
   const socket = new WebSocket(url)
   return new Promise((resolve) => {
@@ -109,7 +107,6 @@ describe('duplicate keys', () => {
       expect([first.key, second.key, third.key]).toEqual([KEY, `${KEY}#2`, `${KEY}#3`])
     }
 
-    // Both gone, back in the other order: each keeps its own key.
     await first.link.close()
     await second.link.close()
     await until(() => tool.received('Hub.deviceRemoved').length === 8, 'both removals')
@@ -134,7 +131,6 @@ describe('duplicate keys', () => {
     await connectDevice(hub, { processId: 'd' })
     await third.link.close()
     await until(() => tool.received('Hub.deviceRemoved').length === 3, 'the third removal')
-    // `b` had #2, which `d` holds now.
     expect((await connectDevice(hub, { processId: 'b' })).key).toBe(KEY)
   })
 
@@ -145,7 +141,6 @@ describe('duplicate keys', () => {
     old.send(helloMessage({ processId: 'before' }))
     old.answerPings = false
     const tool = await RawSocket.connect(hub.port, '/tool')
-    // One interval passes with the ping unanswered: idle, not yet dead.
     clock.advance(HEARTBEAT_INTERVAL_MS)
     await until(() => old.pings === 1 && tool.pings === 1, 'the first ping')
     await Bun.sleep(20)
@@ -181,14 +176,12 @@ describe('duplicate keys', () => {
     const first = await connectDevice(hub, { processId: 'same' })
     const second = await connectDevice(hub, { processId: 'same' })
     await until(() => first.closed, 'the first socket to close')
-    // 6 s: longer than the 2 s a device waits to reconnect, so two apps cannot take turns.
     clock.advance(HEARTBEAT_INTERVAL_MS * HEARTBEAT_MAX_MISSED_PONGS)
     const third = await connectDevice(hub, { processId: 'same' })
     expect(third.key).toBe(KEY)
     await until(() => second.closed, 'the second socket to close')
   })
 
-  /** A process that reconnected twice in a row: `stale` holds the key, `current` is on `#2`. */
   async function reconnectedTwice() {
     const hub = await hubFixture()
     const tool = await connectTool(hub)
@@ -207,7 +200,6 @@ describe('duplicate keys', () => {
     await until(() => first.closed, 'the first socket to close')
     const current = await connect()
     expect(current.key).toBe(`${KEY}#2`)
-    // A tool that saw the device under its new key enables there.
     await tool.call('Vendor.enable', undefined, { device: current.key })
     return { hub, tool, stale, current, connect }
   }
@@ -242,7 +234,6 @@ describe('duplicate keys', () => {
     const { tool, stale, current } = await reconnectedTwice()
     await stale.link.close()
     await current.next((m) => m.method === 'Log.enable')
-    // The tool enabled Vendor on `#2`, which is gone now; its disable still reaches the device.
     expect((await tool.call('Vendor.disable', undefined, { device: `${KEY}#2` })).result).toEqual({})
     await current.next((m) => m.method === 'Vendor.disable')
   })
@@ -275,12 +266,10 @@ describe('duplicate keys', () => {
     expect(b.key).toBe(`${KEY}#2`)
     await leave(b)
     await leave(a)
-    // Remembered: `b` gets #2 back although the key itself is free.
     const back = await connectDevice(hub, { processId: 'b' })
     expect(back.key).toBe(`${KEY}#2`)
     await leave(back)
 
-    // Two newer processes push `b` out.
     for (const processId of ['c', 'd']) await leave(await connectDevice(hub, { processId }))
     expect((await connectDevice(hub, { processId: 'b' })).key).toBe(KEY)
   })
@@ -322,7 +311,6 @@ describe('slow tools', () => {
     const slow = await RawSocket.connect(hub.port, '/tool')
     slow.send({ id: 1, method: 'Log.enable', device: device.key })
     await until(() => slow.texts.some((m) => m.id === 1), 'the enable reply')
-    // No pong, so nothing is ever acknowledged.
     slow.answerPings = false
 
     for (let n = 0; n < 100; n++) {
@@ -383,7 +371,6 @@ describe('lifecycle', () => {
   })
 
   it('does not keep a process alive, even with a device connected', async () => {
-    // The script ends once a line arrives on stdin, with the hub still running.
     const script = `
       import { startHub } from ${JSON.stringify(`${import.meta.dir}/../hub.ts`)}
       const hub = startHub({ port: 0, hostname: '127.0.0.1', logger: { debug() {}, info() {}, warn() {}, error() {}, child() {} } })

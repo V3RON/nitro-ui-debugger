@@ -1,5 +1,3 @@
-// What the end-to-end scripts share: reporting and clean-up, this machine's simulators and emulator, native
-// builds, the dev server under a pty, and a tool connection to the hub. No dependencies beyond Bun.
 import { AsyncLocalStorage } from 'node:async_hooks'
 import { existsSync, mkdirSync, readdirSync, rmSync, statfsSync, appendFileSync } from 'node:fs'
 import { cp, readFile, stat } from 'node:fs/promises'
@@ -8,7 +6,6 @@ import { join, relative, resolve } from 'node:path'
 
 export const repo = resolve(import.meta.dir, '..')
 export const app = join(repo, 'apps/example')
-/** Build artifacts kept for `--skip-build` and the checks' logs. Git ignores `.nitro/`. */
 export const cache = join(app, '.nitro/e2e')
 export const hubLog = join(app, '.nitro/debugger-hub.log')
 export const appId = 'com.example.example'
@@ -17,8 +14,6 @@ export const hubPort = 9230
 const MIN_FREE_GB = 8
 
 mkdirSync(cache, { recursive: true })
-
-// Reporting and clean-up
 
 let failures = 0
 const stamp = () => new Date().toISOString().slice(11, 23)
@@ -40,7 +35,6 @@ export function expect(condition: unknown, reason: string): asserts condition {
   if (!condition) throw new Failure(reason)
 }
 
-/** One assertion: `body` returns what it saw, or throws why not. Later assertions still run. */
 export async function check(what: string, body: () => Promise<string | void> | string | void): Promise<boolean> {
   try {
     const detail = await body()
@@ -54,10 +48,8 @@ export async function check(what: string, body: () => Promise<string | void> | s
 
 const cleanups: { what: string; task: () => unknown }[] = []
 let cleaning: Promise<void> | undefined
-// Clean-ups registered after the clean-up started (the body still running after a signal); awaited before exit.
 const late: Promise<void>[] = []
 
-// Marks the clean-up's own work, which may still run commands after the body has been stopped.
 const inCleanUp = new AsyncLocalStorage<true>()
 
 async function cleanOne(what: string, task: () => unknown): Promise<void> {
@@ -74,7 +66,6 @@ export const defer = (what: string, task: () => unknown) => {
   else cleanups.push({ what, task })
 }
 
-/** Throws in the body once the clean-up has started, so a body still running after a signal starts nothing new. */
 export function expectRunning(): void {
   if (cleaning && !inCleanUp.getStore()) throw new Failure('stopped: the clean-up has started')
 }
@@ -88,7 +79,6 @@ function cleanUp(): Promise<void> {
   })
 }
 
-/** Runs a script: whatever happens, its clean-up runs, and it exits non-zero after any failure. */
 export async function main(body: () => Promise<void>): Promise<never> {
   for (const [signal, code] of [
     ['SIGINT', 130],
@@ -113,8 +103,6 @@ export async function main(body: () => Promise<void>): Promise<never> {
   process.exit(failures === 0 ? 0 : 1)
 }
 
-// Processes
-
 export type Output = { code: number; stdout: string; stderr: string }
 
 export async function sh(command: string[], options: { cwd?: string; env?: Record<string, string> } = {}): Promise<Output> {
@@ -134,7 +122,6 @@ export async function sh(command: string[], options: { cwd?: string; env?: Recor
   return { code, stdout, stderr }
 }
 
-/** `sh` that must succeed; returns stdout. */
 export async function run(command: string[], options: Parameters<typeof sh>[1] = {}): Promise<string> {
   const { code, stdout, stderr } = await sh(command, options)
   expect(code === 0, `${command.join(' ')} exited ${code}: ${(stderr || stdout).slice(-800)}`)
@@ -167,8 +154,6 @@ export async function requireFreePorts(...ports: number[]): Promise<void> {
   }
 }
 
-// Disk and native builds
-
 export function freeGB(): number {
   const { bavail, bsize } = statfsSync(homedir())
   return (bavail * bsize) / 1024 ** 3
@@ -194,7 +179,6 @@ async function nativeBuild(command: string[], logName: string): Promise<void> {
   expectRunning()
   const child = Bun.spawn(command, {
     cwd: app,
-    // A single-use Gradle daemon, so no process outlives the build.
     env: { ...process.env, GRADLE_OPTS: '-Dorg.gradle.daemon=false' },
     stdin: 'ignore',
     stdout: Bun.file(logFile),
@@ -206,7 +190,6 @@ async function nativeBuild(command: string[], logName: string): Promise<void> {
   log(`built in ${Math.round((Date.now() - started) / 1000)} s, free disk ${freeGB().toFixed(1)} GB`)
 }
 
-/** Builds the example for a simulator, keeps the `.app` in the cache and deletes the build output. */
 export async function buildIOS(variant: Variant, udid: string): Promise<string> {
   const release = variant === 'release'
   deleteBuildOutputs()
@@ -225,7 +208,6 @@ export async function buildIOS(variant: Variant, udid: string): Promise<string> 
   return kept
 }
 
-/** Builds the arm64 APK and keeps it. `inspect` runs while the build output is still there. */
 export async function buildAndroid(variant: Variant, inspect?: () => Promise<void>): Promise<string> {
   const release = variant === 'release'
   deleteBuildOutputs()
@@ -252,8 +234,6 @@ export async function requireArtifact(path: string): Promise<string> {
   return path
 }
 
-// iOS simulators: only ones this run creates
-
 export type Simulator = { name: string; udid: string; pid?: number | undefined }
 
 async function newestRuntime(deviceType: string): Promise<string> {
@@ -273,7 +253,6 @@ export async function createSimulator(name: string): Promise<Simulator> {
     devices: Record<string, { name: string; udid: string }[]>
   }
   const taken = Object.values(devices).flat().find((device) => device.name === name)
-  // why: a simulator this run did not create is never touched, whatever its name.
   expect(!taken, `a simulator named ${name} already exists (${taken?.udid}); delete it if it is a leftover`)
   const type = 'com.apple.CoreSimulator.SimDeviceType.iPhone-17-Pro'
   const udid = (await run(['xcrun', 'simctl', 'create', name, type, await newestRuntime(type)])).trim()
@@ -292,7 +271,6 @@ export async function bootSimulator({ udid }: Simulator): Promise<void> {
 
 export const installIOS = (sim: Simulator, path: string) => run(['xcrun', 'simctl', 'install', sim.udid, path])
 
-/** `devServer`: the URL passed at launch. Without it the app opens the server it remembers. */
 export async function launchIOS(sim: Simulator, devServer: boolean): Promise<number> {
   const url = devServer ? ['-NitroUIDevServerURL', `http://localhost:${devServerPort}`] : []
   const out = await run(['xcrun', 'simctl', 'launch', sim.udid, appId, ...url])
@@ -304,7 +282,6 @@ export async function launchIOS(sim: Simulator, devServer: boolean): Promise<num
 
 export const terminateIOS = (sim: Simulator) => run(['xcrun', 'simctl', 'terminate', sim.udid, appId])
 
-/** Simulator apps are processes of this Mac. */
 export function isAlive(pid: number): boolean {
   try {
     process.kill(pid, 0)
@@ -313,8 +290,6 @@ export function isAlive(pid: number): boolean {
     return false
   }
 }
-
-// The Android emulator: one `-read-only` instance of an existing AVD, which this run starts
 
 const sdk = process.env.ANDROID_HOME ?? join(homedir(), 'Library/Android/sdk')
 const adbPath = Bun.which('adb') ?? join(sdk, 'platform-tools/adb')
@@ -360,8 +335,6 @@ export class Emulator {
       1000,
     )
     await emulator.shell('svc', 'power', 'stayon', 'true')
-    // why: another process on this machine can restart the shared adb server, which drops every `adb reverse`
-    // connection; say so, so that such a failure is not taken for the debugger's.
     const server = await adbServer()
     defer('look for an adb server restart', async () => {
       const now = await adbServer()
@@ -402,8 +375,6 @@ export class Emulator {
   }
 }
 
-// The debugger's native log lines, each stamped with this Mac's clock as it arrives
-
 export class DeviceLog {
   readonly lines: { at: number; text: string }[] = []
 
@@ -437,7 +408,6 @@ export class DeviceLog {
     return new DeviceLog([adbPath, '-s', serial, 'logcat', '-T', '1', '-s', 'NitroDebugger'], join(cache, `device-${serial}.log`))
   }
 
-  /** The first line from `since` (ms since the epoch) on that matches. */
   find(pattern: RegExp, since = 0): { at: number; text: string } | undefined {
     return this.lines.find((line) => line.at >= since && pattern.test(line.text))
   }
@@ -446,8 +416,6 @@ export class DeviceLog {
     return waitFor(what, () => this.find(pattern, since), timeoutMs, 50)
   }
 }
-
-// The dev server, under a pty so `r` and `q` reach it. Its first bundle request starts the hub.
 
 export class DevServer {
   private constructor(
@@ -505,8 +473,6 @@ export class DevServer {
   }
 }
 
-// A tool on the hub's `/tool` endpoint
-
 export type Message = {
   id?: number
   method?: string
@@ -530,9 +496,7 @@ export type DeviceInfo = {
 }
 
 export class Tool {
-  /** every event the hub pushed, in order of arrival */
   readonly events: { at: number; message: Message }[] = []
-  /** replies to ids this tool is not waiting for: someone else's, or a second reply */
   readonly strays: Message[] = []
   private readonly pending = new Map<number, (message: Message) => void>()
   private nextId = 1
@@ -553,7 +517,6 @@ export class Tool {
     socket.onclose = () => void (this.closed = true)
   }
 
-  /** Waits for the hub, which the dev server starts only when an app first asks it for a bundle. */
   static async connect(name: string, timeoutMs = 90_000, port = hubPort): Promise<Tool> {
     const tool = await waitFor(
       `the hub on port ${port}`,
@@ -570,7 +533,6 @@ export class Tool {
     return tool
   }
 
-  /** The whole response, an error included. */
   call(method: string, params?: unknown, device?: string): Promise<Message> {
     expect(!this.closed, `the hub closed the connection before ${method}`)
     const id = this.nextId++
@@ -594,7 +556,6 @@ export class Tool {
     return ((await this.result('Hub.listDevices')) as DeviceInfo[]).filter((device) => device.connected)
   }
 
-  /** The index in `events` of the first one from `from` on that matches. */
   event(match: (message: Message) => boolean, from: number, what: string, timeoutMs = 60_000): Promise<number> {
     return waitFor(
       what,
@@ -613,16 +574,12 @@ export class Tool {
   }
 }
 
-// Reading what a build holds
-
-/** Every regular file under `directory`. */
 export function filesUnder(directory: string): string[] {
   return readdirSync(directory, { recursive: true, withFileTypes: true })
     .filter((entry) => entry.isFile())
     .map((entry) => join(entry.parentPath, entry.name))
 }
 
-/** For each marker, the files that hold its bytes. */
 export async function filesHolding(files: string[], markers: string[]): Promise<Map<string, string[]>> {
   const found = new Map<string, string[]>(markers.map((marker) => [marker, []]))
   for (const file of files) {
@@ -639,13 +596,11 @@ function llvm(tool: string): string {
   return join(prebuilt, readdirSync(prebuilt)[0]!, 'bin', tool)
 }
 
-/** Demangled symbols of native binaries: defined and referenced. */
 export async function symbols(files: string[], android: boolean): Promise<string> {
   let all = ''
   for (const file of files) {
     if (android) {
       all += await run([llvm('llvm-nm'), '-C', '-D', file])
-      // A stripped library has only the dynamic table, and says so on stderr.
       all += (await sh([llvm('llvm-nm'), '-C', file])).stdout
     } else {
       const listed = await run(['xcrun', 'nm', file])
@@ -670,18 +625,12 @@ export async function machOFiles(appBundle: string): Promise<string[]> {
 export async function unzipApk(apk: string): Promise<string> {
   const directory = `${apk}.contents`
   rmSync(directory, { recursive: true, force: true })
-  // R8 gives resources names that differ only in case, which overwrite each other on macOS (-o). The extra
-  // file holds every entry's bytes, so a search of the directory still covers all of them.
   await run(['unzip', '-qo', apk, '-d', directory])
   await run(['sh', '-c', 'unzip -p "$1" > "$2"', 'sh', apk, join(directory, 'all-entries.bin')])
   defer(`delete ${relative(repo, directory)}`, () => rmSync(directory, { recursive: true, force: true }))
   return directory
 }
 
-/**
- * Native symbols only the debugger has: the C ABI, the core, the link, the transports and the JSON library.
- * `margelo::nitro::app::nitrodebugger` is the HybridObject, which ships in Release and does nothing (§9).
- */
 export const debuggerSymbols: [what: string, pattern: RegExp][] = [
   ['nitro_debug_api_v1', /\b_?nitro_debug_api_v1\b/],
   ['core or link', /(?<!app::)\bnitrodebugger::/],
@@ -691,8 +640,6 @@ export const debuggerSymbols: [what: string, pattern: RegExp][] = [
 ]
 
 export function debuggerSymbolsIn(listing: string): string[] {
-  // The empty HybridObject keeps a `shared_ptr<JsSession>` member in Release, so the standard library's
-  // destructor for it is emitted there. It names the class without holding any of its code.
   const emptyMember = /std::__\w+::shared_ptr<nitrodebugger::JsSession>::~shared_ptr/
   const lines = listing.split('\n').filter((line) => !emptyMember.test(line))
   return debuggerSymbols.flatMap(([what, pattern]) => {

@@ -1,5 +1,3 @@
-// golden.json (made by spikes/link/q5/gen-golden.ts) still describes packages/link's envelope.ts.
-// The C++ test checks the same vectors against cpp/link/Envelope.hpp.
 import { expect, test } from "bun:test";
 
 import * as envelope from "../../../link/src/link/envelope.js";

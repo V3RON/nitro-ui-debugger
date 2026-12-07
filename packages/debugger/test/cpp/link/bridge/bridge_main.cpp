@@ -1,10 +1,3 @@
-// The device side of the host bridge test (test/link-fixtures/bridge.test.ts): the real core, link
-// and JS session, on a minimal WebSocket client, serving the `Bridge` and `BridgeJs` domains.
-//
-//   bridge <port> [--local-buffer-acks]
-//
-// `--local-buffer-acks` is a broken platform on purpose: it reports a ping answered as soon as the
-// bytes before it left for the socket, which is what counting only the local buffer would say.
 #include "link/DeviceLink.hpp"
 #include "session/JsSession.hpp"
 
@@ -58,7 +51,6 @@ bool readAll(int fd, uint8_t* bytes, size_t length) {
   return true;
 }
 
-/** A WebSocket as a Transport: queued by any thread, written by one. */
 class Socket : public Transport {
 public:
   Socket(int fd, Core& core, bool localBufferAcks) : _fd(fd), _core(core), _localBufferAcks(localBufferAcks) {}
@@ -73,7 +65,6 @@ public:
     _wake.notify_one();
   }
 
-  /** Starts writing. `connection` is what the core named this socket. */
   void start(uint64_t connection) {
     _writer = std::thread([this, connection] { write(connection); });
   }
@@ -103,7 +94,6 @@ private:
         _core.transportPong(connection, std::string(payload.begin(), payload.end()));
         continue;
       }
-      // A client masks its frames; a mask of zeros leaves the payload as it is.
       std::vector<uint8_t> frame{static_cast<uint8_t>(0x80 | opcode)};
       const uint64_t length = payload.size();
       if (length < 126) {
@@ -154,7 +144,6 @@ int dial(uint16_t port) {
   return fd;
 }
 
-/** A thread of its own, standing for the JS thread and for handlers that answer later. */
 class Worker {
 public:
   Worker() : _thread([this] { run(); }) {}
@@ -191,7 +180,6 @@ private:
   std::thread _thread;
 };
 
-/** The byte at `offset` of the TypeScript tests' pattern (packages/link/src/link/testing.ts). */
 uint8_t patternByte(size_t offset) { return static_cast<uint8_t>(offset % 251); }
 
 struct Upload {
@@ -214,18 +202,16 @@ void readUpload(const std::shared_ptr<Upload>& upload) {
   });
 }
 
-/** The pattern of the size `{"size":N}` asks for. */
 std::vector<uint8_t> blobFor(const std::string& params) {
   std::vector<uint8_t> bytes(std::strtoull(params.c_str() + params.find(':') + 1, nullptr, 10));
   for (size_t i = 0; i < bytes.size(); i++) bytes[i] = patternByte(i);
   return bytes;
 }
 
-/** Answers with a blob, `after` having sent it. */
 void download(Core& core, const Request& request, const Responder& respond, std::chrono::milliseconds after = {}) {
   const auto id = core.sendBlob(request, blobFor(request.params));
   if (!id) return respond(Result::failure(ErrorCode::Internal, "no channel"));
-  std::this_thread::sleep_for(after); // the routing thread sends what it has meanwhile
+  std::this_thread::sleep_for(after);
   respond(Result::success(R"({"body":{"channel":0}})", {*id}));
 }
 
@@ -257,12 +243,11 @@ void serve(Core& core, Worker& worker) {
   });
 }
 
-} // namespace
+}
 
 int main(int argc, char** argv) {
   if (argc < 2) die("usage: bridge <port> [--local-buffer-acks]");
   const bool localBufferAcks = argc > 2 && std::string(argv[2]) == "--local-buffer-acks";
-  // The hub closes while we may still be writing; that is a failed write, not a reason to die.
   std::signal(SIGPIPE, SIG_IGN);
   const int fd = dial(static_cast<uint16_t>(std::atoi(argv[1])));
   {

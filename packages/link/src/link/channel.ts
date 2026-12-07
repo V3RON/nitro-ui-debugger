@@ -184,7 +184,6 @@ export class Channel implements BulkSource {
 
   onEnd(): void {
     if (this.#failure !== undefined) {
-      // why: the peer's END still ends its direction after this side failed; the slot frees once both are done.
       this.#inEnded = true;
       this.#checkDone();
       return;
@@ -208,7 +207,6 @@ export class Channel implements BulkSource {
   onCredit(amount: number | undefined): void {
     if (this.#failure !== undefined) return;
     if (amount === undefined || amount < 1) return this.#invalid("a CREDIT of 0");
-    // why: credit acknowledges bytes the peer received, so only bytes handed to the transport count; bytes still queued here cannot have been received.
     const taken = this.#handed;
     if (this.#allowance + amount > taken + CHANNEL_WINDOW) {
       return this.#invalid("credit beyond 4 MiB outstanding");
@@ -257,7 +255,6 @@ export class Channel implements BulkSource {
     try {
       this.#readableController?.error(error);
     } catch {
-      // why: the readable may already be closed or cancelled, and a stream cannot be errored twice.
     }
     if (send !== undefined && !this.#resetQueued) {
       this.#resetQueued = true;
@@ -278,7 +275,6 @@ export class Channel implements BulkSource {
     try {
       this.#writableController?.error(error);
     } catch {
-      // why: the writable may already be closed or errored.
     }
   }
 
@@ -372,7 +368,6 @@ export class Channel implements BulkSource {
     }
   }
 
-  // why: fragments the reader has not asked for yet are packed into 64 KiB chunks, so a peer's stream of one-byte DATA messages costs one small copy each and no queue entry each.
   #store(payload: Uint8Array): void {
     const nothingHeld = this.#inQueue.length === 0 && this.#inTailLength === 0;
     if (nothingHeld && this.#wantRead) {

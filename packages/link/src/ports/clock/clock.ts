@@ -2,7 +2,6 @@ export interface TimerHandle {
   readonly _timerHandle?: never;
 }
 
-// why: Node runs a timer whose delay is over 2^31-1 ms after 1 ms; the fake does too, so a caller that forgets the cap fails here as it would live.
 const MAX_TIMER_DELAY_MS = 2 ** 31 - 1;
 
 export interface Clock {
@@ -11,7 +10,6 @@ export interface Clock {
   cancel(handle: TimerHandle): void;
 }
 
-// why: runs `callback` once the clock reaches `at`, however far off; a timer takes at most 2^31-1 ms, so a far deadline is waited for in steps. Returns what cancels it.
 export function setTimerAt(clock: Clock, at: number, callback: () => void): () => void {
   let handle: TimerHandle;
   let cancelled = false;

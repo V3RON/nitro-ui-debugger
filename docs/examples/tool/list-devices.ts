@@ -1,6 +1,3 @@
-// Prints every device connected to the hub and the domains it serves.
-//
-//   bun docs/examples/tool/list-devices.ts [ws://127.0.0.1:9230/tool]
 import type { DeviceInfo } from 'nitro-ui-debugger-protocol'
 
 import { connectTool } from './client'

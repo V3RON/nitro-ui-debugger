@@ -1,10 +1,3 @@
-/**
- * Edits the envelope of a message in its own text (§7.4, D-11). Everything that is not edited keeps its exact
- * bytes: payload numbers (64-bit integers, `1e400`, `1.0`, `-0`), key order and formatting. Parsing and
- * re-serializing would change all of those.
- */
-
-/** The fields the hub may rewrite. A field set to `undefined` is removed; one left out is kept. */
 export type EnvelopeChanges = {
   id?: number
   device?: string | undefined
@@ -12,15 +5,11 @@ export type EnvelopeChanges = {
   channels?: readonly string[]
 }
 
-/** A top-level member: everything between its delimiters, and where its value sits. */
 type Member = { key: string; start: number; end: number; valueStart: number; valueEnd: number }
 
-/** `text` must be a valid JSON object, as `parseMessage` guarantees. */
 export function rewriteEnvelope(text: string, changes: EnvelopeChanges): string {
   const open = text.indexOf('{')
   const { members, close } = scan(text, open)
-  // SPEC-GAP: §5.2 doesn't cover a repeated member. The hub routes on the last one (`JSON.parse`), but other
-  // parsers read the first (yyjson does), so only the last one is forwarded.
   const last = new Map(members.map((member) => [member.key, member]))
   const pending = new Map<string, unknown>(Object.entries(changes))
 
@@ -68,7 +57,6 @@ function readMember(text: string, start: number, end: number): Member | undefine
   const keyStart = skipSpace(text, start)
   if (keyStart >= end) return undefined
   const keyEnd = stringEnd(text, keyStart)
-  // Decoded, so that a key written with escapes is still recognized.
   const key = JSON.parse(text.slice(keyStart, keyEnd)) as string
   const valueStart = skipSpace(text, text.indexOf(':', keyEnd) + 1)
   let valueEnd = end
@@ -76,7 +64,6 @@ function readMember(text: string, start: number, end: number): Member | undefine
   return { key, start, end, valueStart, valueEnd }
 }
 
-/** The index just past the string that opens at `quote`. */
 function stringEnd(text: string, quote: number): number {
   for (let end = text.indexOf('"', quote + 1); end >= 0; end = text.indexOf('"', end + 1)) {
     let escapes = 0

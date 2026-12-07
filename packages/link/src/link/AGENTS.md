@@ -44,5 +44,4 @@ Flow control:
 
 - **The link bounds only its own waits.** A wait for bytes the peer has not sent yet is the user's
   to bound.
-- **Text has no flow control.** Whoever writes text to a slow peer bounds what it queues
-  (SPEC §5.5).
+- **Text has no flow control.** Whoever writes text to a slow peer bounds what it queues.

@@ -1,4 +1,3 @@
-// Counts the channel bytes (DATA payload) that go into and come out of a transport.
 import { ENVELOPE } from "../src/link/envelope.js";
 import type { UplinkTransportConnection } from "../src/ports/link/index.js";
 
@@ -7,9 +6,7 @@ const HEADER_BYTES = 5;
 export class CountingTransport implements UplinkTransportConnection {
   dataIn = 0;
   dataOut = 0;
-  /** runs after every DATA message in or out */
   onTraffic: () => void = () => {};
-  /** runs as a text message is handed to the transport */
   onText: (contents: string) => void = () => {};
 
   constructor(readonly inner: UplinkTransportConnection) {}

@@ -1,4 +1,3 @@
-// The 335 golden vectors of the TypeScript envelope.
 #include "link_support.hpp"
 
 #include "core/NdYyjson.hpp"
@@ -70,7 +69,7 @@ bool matches(yyjson_val* vector) {
   return false;
 }
 
-} // namespace
+}
 
 TEST(the_envelope_matches_the_335_golden_vectors) {
   const std::string json = fixture("golden.json");

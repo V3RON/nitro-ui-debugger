@@ -1,7 +1,4 @@
 #!/usr/bin/env bash
-# Host tests for the C++ core, link and JS session: plain, ASan + UBSan, TSan, then the symbol checks
-# and a compile check of the DebugSession bindings. Each pass also runs the link against the TypeScript
-# one over a WebSocket (needs `bun install` at the root).
 set -euo pipefail
 
 package="$(cd "$(dirname "$0")/.." && pwd)"
@@ -16,11 +13,8 @@ includes=(-I"$package/cpp" -I"$tests")
 cflags=(-std=c99 -Wall -Wextra -Werror "${includes[@]}")
 cxxflags=(-std=c++20 -Wall -Wextra -Werror "${includes[@]}" -DND_LINK_FIXTURES="\"$fixtures\"")
 link=(-pthread)
-# The JS session without its JSI half (HybridDebugSession.cpp), which needs Nitro's headers.
 session=("$package"/cpp/session/BlobSinkWiring.cpp "$package"/cpp/session/JsSession.cpp)
-# What the Swift and Kotlin APIs share.
 api=("$package"/cpp/api/NativeApi.cpp)
-# Linux exports an executable's symbols to dlsym only on request.
 if [[ "$(uname)" == Linux ]]; then link+=(-rdynamic -ldl); fi
 
 echo "== nitro_debug.h as C99"
@@ -46,7 +40,6 @@ run() {
   "$CC" "${cflags[@]}" -g -O1 "$@" -c "$tests/third_party.c" -o "$out/third_party.o"
   local pid
   for pid in "${pids[@]}"; do wait "$pid"; done
-  # The bridge is a program of its own: the same core, link and JS session, with its own main.
   local objects=()
   for source in "$package"/cpp/core/*.cpp "$package"/cpp/link/*.cpp "${session[@]}" "${api[@]}"; do
     objects+=("$out/$(basename "$source" .cpp).o")
@@ -59,7 +52,6 @@ run() {
 }
 
 run plain
-# AddressSanitizer on macOS does not look for leaks.
 if [[ "$(uname)" == Darwin ]]; then
   echo "== leaks"
   leaks --atExit -- "$build/plain/tests" >"$build/leaks.log" 2>&1 || { cat "$build/leaks.log"; exit 1; }
@@ -69,7 +61,6 @@ UBSAN_OPTIONS=print_stacktrace=1 run asan-ubsan -fsanitize=address,undefined -fn
 TSAN_OPTIONS=halt_on_error=1 run tsan -fsanitize=thread
 
 echo "== symbols"
-# `nm -g` output, defined symbols only, without the Mach-O underscore.
 defined() { nm -g "$@" | awk 'NF == 3 && $2 != "U" { sub(/^_/, "", $3); print $3 }'; }
 
 defined "$build/plain/tests" | grep -x nitro_debug_api_v1 >/dev/null || { echo "nitro_debug_api_v1 is not exported"; exit 1; }
@@ -95,7 +86,6 @@ if [[ -n "$(defined "$build"/release/*.o)" ]]; then
   exit 1
 fi
 echo "Release objects define no symbols"
-# The Swift API's C functions stay in Release and reach nothing.
 native=("$package/native-api/NitroDebuggerNative.cpp" -I"$package/native-api/include")
 "$CXX" "${cxxflags[@]}" -O1 -DDEBUG -c "${native[@]}" -o "$build/debug/native.o"
 "$CXX" "${cxxflags[@]}" -O1 -DNDEBUG -c "${native[@]}" -o "$build/release/native.o"
@@ -104,7 +94,6 @@ if nm -u "$build/release/native.o" | c++filt | grep 'nitrodebugger::'; then
   exit 1
 fi
 echo "the Release native API refers to nothing in the core"
-# DEBUG alone turns the core on, which is how SwiftPM builds it; DEBUG=0 does not.
 for flag in -DDEBUG -DDEBUG=1 -DDEBUG=; do
   "$CXX" "${cxxflags[@]}" "$flag" -c "$package/cpp/core/CApi.cpp" -o "$build/debug/CApi.o"
   defined "$build/debug/CApi.o" | grep -x nitro_debug_api_v1 >/dev/null || { echo "$flag does not enable the core"; exit 1; }
@@ -115,7 +104,6 @@ echo "DEBUG enables the core"
 echo "DEBUG=0 does not"
 
 echo "== DebugSession bindings (compiled against Nitro and JSI, not run)"
-# Resolved from this package, so the pinned versions are the ones checked.
 nitro="$(cd "$package" && bun -e 'console.log(require.resolve("nitro-core/package.json"))')"
 nitro="$(dirname "$nitro")/native/cpp/include"
 jsi="$(ls -d "$package"/../../node_modules/.bun/nitro-hermes@*/node_modules/nitro-hermes/hermes/API/jsi | head -n 1)"
@@ -131,7 +119,6 @@ for mode in -DDEBUG -DNDEBUG; do
   echo "compiles with $mode"
 done
 "$CXX" "${cxxflags[@]}" "${bindings[@]}" -DNDEBUG -O1 -c "$package/cpp/session/HybridDebugSession.cpp" -o "$build/glue/release.o"
-# The module's own namespace also ends in `nitrodebugger`; only the core's must be gone.
 if nm -u "$build/glue/release.o" | c++filt | sed 's/margelo::nitro::app::nitrodebugger::/module::/g' | grep 'nitrodebugger::'; then
   echo "the Release HybridDebugSession refers to the core"
   exit 1

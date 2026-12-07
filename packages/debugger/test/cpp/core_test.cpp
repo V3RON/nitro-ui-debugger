@@ -1,12 +1,9 @@
-// The router, registry, enable tracking, pending calls and JS domains.
 #include "support.hpp"
 
 #include <future>
 
 using namespace test;
 using namespace std::chrono_literals;
-
-// ---- hello and the connection ----
 
 TEST(hello_is_the_first_message_and_lists_native_domains) {
   Harness h;
@@ -81,7 +78,7 @@ TEST(native_domains_unregistered_after_hello_are_announced) {
   h.disconnect();
   CHECK(h.core.unregisterDomain("Acme"));
   h.open();
-  CHECK(contains(h.only(), "\"domains\":[]")); // nothing is replayed
+  CHECK(contains(h.only(), "\"domains\":[]"));
 }
 
 TEST(negative_versions_are_refused) {
@@ -100,7 +97,7 @@ TEST(negative_versions_are_refused) {
 TEST(connect_asks_the_connector_unless_already_connected_to_the_url) {
   Harness h;
   std::vector<std::string> asked;
-  h.core.connect("ws://early"); // before the platform installed its connector
+  h.core.connect("ws://early");
   h.core.setConnector([&](const std::string& url) { asked.push_back(url); });
   CHECK_EQ(asked, std::vector<std::string>{"ws://early"});
   h.core.connect("ws://localhost:9230/device");
@@ -127,8 +124,6 @@ TEST(a_second_socket_replaces_the_first_and_old_callbacks_are_ignored) {
   CHECK_EQ(h.only(), "{\"id\":2,\"result\":null}");
 }
 
-// ---- Registry and routing ----
-
 TEST(domain_names_are_checked_and_unique) {
   Harness h;
   CHECK(h.core.registerDomain("Acme2", 1, echo()));
@@ -137,7 +132,7 @@ TEST(domain_names_are_checked_and_unique) {
     CHECK(!h.core.registerDomain(name, 1, echo()));
   }
   CHECK(!h.core.registerDomain("Empty", 1, Handler{}));
-  CHECK(h.core.registerDomain("Screenshot", 1, echo())); // built-in domains are native core code
+  CHECK(h.core.registerDomain("Screenshot", 1, echo()));
 }
 
 TEST(unregistered_domains_stop_answering) {
@@ -244,8 +239,6 @@ TEST(handler_failures_become_error_responses) {
   CHECK_EQ(h.only(), "{\"id\":3,\"error\":{\"code\":\"InvalidParams\",\"message\":\"say \\\"what\\\"\\n\"}}");
 }
 
-// ---- Sizes ----
-
 TEST(messages_are_at_most_one_mebibyte) {
   Harness h;
   const std::string big = "\"" + std::string(kMaxMessageBytes, 'a') + "\"";
@@ -273,7 +266,6 @@ TEST(messages_are_at_most_one_mebibyte) {
   h.receive("{\"id\":2,\"result\":" + big + "}");
   CHECK(results.one().starts_with("Internal: "));
 
-  // Exactly 1 MiB still goes out.
   const size_t overhead = std::string("{\"method\":\"Big.event\",\"params\":\"\"}").size();
   CHECK(h.core.emit("Big", "event", "\"" + std::string(kMaxMessageBytes - overhead, 'a') + "\""));
   CHECK_EQ(h.only().size(), kMaxMessageBytes);
@@ -291,13 +283,11 @@ TEST(frames_over_16_mebibytes_close_the_socket) {
   CHECK_EQ(h.transport->closedWith(), 1009);
 }
 
-// ---- Events ----
-
 TEST(emit_sends_while_connected_and_drops_otherwise) {
   Harness h;
   CHECK(!h.core.emit("Acme", "early", "{}"));
   h.connect();
-  CHECK(h.sent().empty()); // not replayed
+  CHECK(h.sent().empty());
   CHECK(h.core.emit("Acme", "saved", "{\"n\":1}"));
   CHECK_EQ(h.only(), "{\"method\":\"Acme.saved\",\"params\":{\"n\":1}}");
   CHECK(h.core.emit("Acme", "bare", std::nullopt, {"c1"}));
@@ -335,8 +325,6 @@ TEST(subscribers_get_the_events_they_asked_for_until_they_leave) {
   CHECK_EQ(second, (std::vector<std::string>{"{\"n\":1}", "null"}));
   CHECK(h.sent().empty());
 }
-
-// ---- Enable tracking ----
 
 TEST(enable_and_disable_are_tracked_and_the_owner_is_told_of_changes) {
   Harness h;
@@ -385,7 +373,6 @@ TEST(a_domain_can_be_enabled_before_anyone_registers_it) {
   CHECK_EQ(js, std::vector<std::string>{"1"});
   CHECK_EQ(native, std::vector<std::string>{"1"});
 
-  // The socket takes the enables with it, registered or not.
   h.connect();
   h.receive("{\"id\":1,\"method\":\"AcmeLater.enable\"}");
   h.disconnect();
@@ -425,7 +412,7 @@ TEST(an_enabled_js_domain_stays_enabled_through_a_reload) {
   h.core.runtimeDestroyed(first);
   CHECK(h.core.isEnabled("AppState"));
   h.sent();
-  h.receive("{\"id\":2,\"method\":\"AppState.enable\"}"); // no domain right now, but still enabled
+  h.receive("{\"id\":2,\"method\":\"AppState.enable\"}");
   CHECK_EQ(h.only(), "{\"id\":2,\"result\":{}}");
 
   const int second = h.core.runtimeCreated();
@@ -451,8 +438,6 @@ TEST(an_older_runtime_cannot_take_a_newer_runtimes_enabled_listener) {
   CHECK_EQ(changes, (std::vector<std::string>{"new on"}));
 }
 
-// ---- Calls ----
-
 TEST(calls_to_the_hub_resolve_with_its_reply) {
   Harness h;
   h.connect();
@@ -463,7 +448,7 @@ TEST(calls_to_the_hub_resolve_with_its_reply) {
   CHECK_EQ(h.only(), "{\"id\":2,\"method\":\"Tool.ask\"}");
   h.receive("{\"id\":2,\"error\":{\"code\":\"TargetUnavailable\",\"message\":\"no tool\"}}");
   h.receive("{\"id\":1,\"result\":{\"now\":5}}");
-  h.receive("{\"id\":1,\"result\":{\"now\":6}}"); // a duplicate
+  h.receive("{\"id\":1,\"result\":{\"now\":6}}");
   h.receive("{\"id\":99,\"result\":1}");
   CHECK_EQ(results.take(), (std::vector<std::string>{"TargetUnavailable: no tool", "ok {\"now\":5}"}));
 }
@@ -498,10 +483,10 @@ TEST(a_remote_call_while_disconnected_fails_at_once) {
   Harness h;
   Results results;
   h.core.call("Hub.time", std::nullopt, results.completion());
-  h.settle(); // the clock does not move
+  h.settle();
   CHECK_EQ(results.take(), std::vector<std::string>{"TargetUnavailable: not connected"});
   h.connect();
-  CHECK(h.sent().empty()); // not queued for later
+  CHECK(h.sent().empty());
 }
 
 TEST(a_call_to_a_malformed_name_fails_at_once_and_sends_nothing) {
@@ -510,7 +495,7 @@ TEST(a_call_to_a_malformed_name_fails_at_once_and_sends_nothing) {
   const auto check = [&] {
     for (const char* method : {"acme.lower", "Ac-me.x", "2Acme.x", ".x", "Acme.", "nodot", ""}) {
       h.core.call(method, std::nullopt, results.completion());
-      h.settle(); // the clock does not move
+      h.settle();
       CHECK(results.one().starts_with("MethodNotFound: "));
     }
   };
@@ -529,7 +514,7 @@ TEST(closing_the_socket_fails_the_calls_waiting_on_it) {
   CHECK_EQ(results.take(), std::vector<std::string>{"TargetUnavailable: disconnected before the reply"});
   h.connect();
   h.core.call("Hub.time", std::nullopt, results.completion());
-  h.receive("{\"id\":1,\"result\":\"stale\"}"); // the id of the failed call
+  h.receive("{\"id\":1,\"result\":\"stale\"}");
   CHECK(results.take().empty());
   h.receive("{\"id\":2,\"result\":\"fresh\"}");
   CHECK_EQ(results.take(), std::vector<std::string>{"ok \"fresh\""});
@@ -556,7 +541,7 @@ TEST(calls_within_the_device_need_no_connection) {
   h.core.call("nodot", std::nullopt, results.completion());
   h.core.call("Echo.it", "{", results.completion());
   h.core.call("Echo.enable", std::nullopt, results.completion());
-  h.core.call("Echo.it", std::nullopt, Completion{}); // nobody waits
+  h.core.call("Echo.it", std::nullopt, Completion{});
   h.settle();
   values = results.take();
   CHECK(values[0].starts_with("MethodNotFound: "));
@@ -588,8 +573,6 @@ TEST(a_responder_outliving_its_core_does_nothing) {
   kept(Result::success());
 }
 
-// ---- JS runtimes ----
-
 namespace {
 
 std::string created(int generation) {
@@ -609,7 +592,7 @@ std::string removed(const std::string& name) {
   return "{\"method\":\"Device.domainRemoved\",\"params\":{\"name\":\"" + name + "\"}}";
 }
 
-} // namespace
+}
 
 TEST(the_hub_hears_of_runtimes_and_their_domains) {
   Harness h;
@@ -629,7 +612,7 @@ TEST(the_hub_hears_of_runtimes_and_their_domains) {
   auto greeting = h.sent();
   CHECK_EQ(greeting.size(), 5u);
   CHECK(contains(greeting[0], "Device.hello"));
-  CHECK(contains(greeting[0], "\"domains\":[]")); // JS domains are announced after it
+  CHECK(contains(greeting[0], "\"domains\":[]"));
   greeting.erase(greeting.begin());
   CHECK_EQ(greeting, (std::vector<std::string>{created(1), addedJs("AppState", 3, 1), created(2), addedJs("Cart", 1, 2)}));
 }
@@ -663,7 +646,6 @@ TEST(a_domain_taken_over_by_a_newer_runtime_moves) {
 
 namespace {
 
-/** A runtime whose `AppState` handler is stuck, so that destroying it has to wait. */
 struct StuckRuntime {
   Harness h;
   std::promise<void> release;
@@ -683,7 +665,6 @@ struct StuckRuntime {
     h.core.transportText(h.connection, "{\"id\":1,\"method\":\"AppState.get\"}");
     await([&] { return entered.load(); });
     destructor = std::thread([this] { h.core.runtimeDestroyed(runtime); });
-    // The removal is announced while the destructor still waits.
     await([&] {
       for (auto& message : h.transport->take()) messages.push_back(std::move(message));
       return !messages.empty();
@@ -697,7 +678,7 @@ struct StuckRuntime {
   }
 };
 
-} // namespace
+}
 
 TEST(a_name_registered_again_while_its_runtime_ends_is_not_removed_after) {
   StuckRuntime stuck;
@@ -753,7 +734,7 @@ TEST(a_new_runtime_takes_over_a_name_before_the_old_one_ends) {
 TEST(destroying_a_runtime_drops_its_domains_and_fails_what_waited_on_them) {
   Harness h;
   const int runtime = h.core.runtimeCreated();
-  auto alive = std::make_shared<int>(0); // stands for the JS callback the handler holds
+  auto alive = std::make_shared<int>(0);
   std::weak_ptr<int> callback = alive;
   std::vector<Responder> kept;
   CHECK(h.core.registerJsDomain(runtime, "AppState", 1, [&kept, alive](const Request&, Responder respond) {
@@ -778,7 +759,7 @@ TEST(destroying_a_runtime_drops_its_domains_and_fails_what_waited_on_them) {
   CHECK_EQ(messages[2], destroyed(1));
   CHECK_EQ(results.take(), std::vector<std::string>{"TargetUnavailable: the JS runtime was destroyed"});
 
-  for (auto& respond : kept) respond(Result::success()); // late replies
+  for (auto& respond : kept) respond(Result::success());
   CHECK(h.sent().empty());
   CHECK(results.take().empty());
   h.receive("{\"id\":6,\"method\":\"AppState.get\"}");
@@ -789,7 +770,7 @@ TEST(destroying_a_runtime_drops_its_domains_and_fails_what_waited_on_them) {
   h.receive("{\"id\":7,\"method\":\"AppState.enable\"}");
   CHECK_EQ(enabledCalls, 0);
   h.sent();
-  h.core.runtimeDestroyed(runtime); // twice is harmless
+  h.core.runtimeDestroyed(runtime);
   CHECK(h.sent().empty());
 }
 
@@ -814,7 +795,7 @@ TEST(destroying_a_runtime_waits_for_the_handler_that_is_running) {
     CHECK(left.load());
     returned = true;
   });
-  std::this_thread::sleep_for(50ms); // give a core that does not wait the chance to return
+  std::this_thread::sleep_for(50ms);
   CHECK(!returned.load());
   release.set_value();
   destructor.join();
@@ -863,8 +844,6 @@ TEST(a_runtime_waits_for_a_handler_a_newer_runtime_replaced) {
   CHECK(callback.expired());
 }
 
-// ---- The routing thread ----
-
 TEST(the_platform_can_wrap_every_task_of_the_routing_thread) {
   Harness h;
   std::atomic<bool> inside{false};
@@ -886,8 +865,6 @@ TEST(the_platform_can_wrap_every_task_of_the_routing_thread) {
   CHECK(handled);
   CHECK(wrapped.load() > 0);
 }
-
-// ---- The link layer ----
 
 namespace {
 
@@ -920,7 +897,7 @@ struct FakeLink : LinkLayer {
   }
 };
 
-} // namespace
+}
 
 TEST(the_link_layer_sees_the_socket_and_its_binary_frames) {
   Harness h;

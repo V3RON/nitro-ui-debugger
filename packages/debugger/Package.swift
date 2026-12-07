@@ -15,8 +15,6 @@ let cxxSettings: [CXXSetting] = [
 ]
 let swiftSources = ["ios", "\(generated)/apple/swift"]
 let bridgeSources = ["c++", "NitroDebugger-Swift-Cxx-Bridge.cpp", "NitroDebuggerAutolinking.cpp"]
-// Handwritten C++ in cpp/ is shared with Android and compiles with the generated shared C++.
-// cpp/apple/ is the iOS platform layer (Objective-C++); Android's build only takes *.cpp.
 let userCxxSources = ["cpp"].filter(exists)
 let cxxSources = ["\(generated)/shared/c++"] + userCxxSources
 func userHeaderSearchPaths(relativeTo targetPath: String) -> [CXXSetting] {
@@ -36,7 +34,6 @@ func userHeaderSearchPaths(relativeTo targetPath: String) -> [CXXSetting] {
   }
 }
 
-// Bare-host integration. Nitrogen generates the bindings; this manifest owns the targets.
 let package = Package(
   name: name,
   platforms: [.iOS(.v16), .macOS(.v13)],
@@ -66,7 +63,6 @@ let package = Package(
       path: "\(generated)/apple/\(name)AppleCxx",
       cxxSettings: cxxSettings
     ),
-    // The C functions the Swift API (ios/NitroDebug.swift) calls, over the C++ in cpp/.
     .target(
       name: "\(name)Native",
       dependencies: [.target(name: "\(name)Cxx")],
@@ -81,7 +77,6 @@ let package = Package(
       sources: swiftSources,
       cxxSettings: cxxSettings,
       swiftSettings: [
-        // UIKit implementations run synchronously on the host's main thread.
         .swiftLanguageMode(.v5),
         .unsafeFlags(["-strict-concurrency=minimal"]),
         .enableUpcomingFeature("InternalImportsByDefault"),

@@ -1,7 +1,3 @@
-// Public entry: the link, its channels and the wire envelope. Runs anywhere with WHATWG streams.
-// The Bun adapters are in "nitro-ui-debugger-link/bun".
-// The link version that `hello` carries (`link: 1`, SPEC §5.4) is `LINK_VERSION` in
-// nitro-ui-debugger-protocol, which also checks it.
 export {
   createLink,
   LinkChannelError,

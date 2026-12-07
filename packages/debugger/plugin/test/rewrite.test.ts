@@ -1,4 +1,3 @@
-// Editing a message's envelope in its own text (§7.4, D-11).
 import { describe, expect, it } from 'bun:test'
 
 import { rewriteEnvelope } from '../rewrite'

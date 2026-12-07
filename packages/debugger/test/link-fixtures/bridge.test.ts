@@ -1,6 +1,3 @@
-// The C++ link against the TypeScript link of packages/link, over a real localhost WebSocket.
-// The device side is test/cpp/link/bridge/bridge_main.cpp: built here, unless ND_BRIDGE_BIN names a
-// build of it (test-cpp.sh passes the one of each sanitizer pass).
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "bun:test";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -68,7 +65,6 @@ interface Device {
   request(method: string, params?: unknown, channels?: string[]): Promise<{ message: Message; channels: LinkChannel[] }>;
 }
 
-/** Starts the C++ device and takes the hub's side of its socket. */
 async function device(options: { throttle?: number; args?: string[] } = {}): Promise<Device> {
   const server = listen();
   cleanups.push(() => server.stop());
@@ -84,7 +80,6 @@ async function device(options: { throttle?: number; args?: string[] } = {}): Pro
   const transport = new CountingTransport(raw);
   const logger = new RecordingLogger();
   const link = createLink(transport, { clock: new SystemClock(), end: "gateway", logger });
-  // as the hub does: pings that are nobody's acknowledgement
   const heartbeat = setInterval(() => raw.heartbeat(), 20);
   const waiting = new Map<number, (answer: { message: Message; channels: LinkChannel[] }) => void>();
   const hello = Promise.withResolvers<Message>();
@@ -92,7 +87,6 @@ async function device(options: { throttle?: number; args?: string[] } = {}): Pro
     const message = JSON.parse(text) as Message;
     if (message.method === "Device.hello") return hello.resolve(message);
     if (message.id === undefined) return;
-    // synchronously: the OPEN is here before the text that names the channel
     const channels = (message.channels ?? []).map((id) => link.acceptChannel(id));
     waiting.get(message.id)?.({ message, channels });
   });
@@ -148,10 +142,7 @@ describe("C++ link ↔ TypeScript link over a WebSocket", () => {
   }, 60_000);
 });
 
-// A blob is read by draining it; nobody closes the other direction. The device has 64 channel slots,
-// so blobs past that arrive only if each one frees its slot (§5.5).
 describe("blobs on one connection", () => {
-  /** Asks for `count` blobs of `size` bytes, one after the other, and drains each. */
   async function blobs(hub: Device, method: string, count: number, size: number) {
     for (let i = 0; i < count; i++) {
       const { message, channels } = await hub.request(method, { size });
@@ -180,12 +171,6 @@ describe("blobs on one connection", () => {
 });
 
 describe("JSON ahead of bulk data on a slow network (5 MB/s)", () => {
-  // What a reply waits behind is the channel data the device handed to its socket before it. The
-  // scheduler stops at 256 KiB unacknowledged, one 64 KiB message past which is the most it can add.
-  // Measured here as the channel bytes that arrive between asking and being answered, so it also
-  // holds what is sent while the question travels: 192 KiB of slack covers about 39 ms of that.
-  // The network is slow enough that a sender short of CPU still gets far ahead of it when nothing
-  // holds it back.
   const BOUND = 512 * KiB;
   const total = 12 * MiB;
 
@@ -221,7 +206,6 @@ describe("JSON ahead of bulk data on a slow network (5 MB/s)", () => {
   it("at most 512 KiB of channel data is ahead of a reply", async () => {
     const { worst, count } = await measure([]);
     expect(worst).toBeLessThanOrEqual(BOUND);
-    // the link really was loaded, and JSON went through while the bytes were still streaming
     expect(worst).toBeGreaterThanOrEqual(128 * KiB);
     expect(count).toBeGreaterThan(5);
   }, 60_000);

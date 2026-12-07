@@ -1,5 +1,5 @@
 #if defined(__linux__)
-#define _GNU_SOURCE /* RTLD_DEFAULT */
+#define _GNU_SOURCE
 #endif
 
 #include "third_party.h"
@@ -23,7 +23,7 @@ const nd_api_v1* third_party_bind(void) {
   nd_api_v1_getter getter;
   const nd_api_v1* api;
   if (symbol == NULL) return NULL;
-  memcpy(&getter, &symbol, sizeof(getter)); /* C99 has no object-to-function cast */
+  memcpy(&getter, &symbol, sizeof(getter));
   api = getter();
   if (api->register_domain("AcmeSample", handler, NULL) != 0) return NULL;
   return api;

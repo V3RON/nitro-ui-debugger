@@ -15,23 +15,16 @@ import java.security.MessageDigest
 import java.security.SecureRandom
 import java.util.concurrent.LinkedBlockingQueue
 
-/** A frame above this closes the socket with 1009 (SPEC §5.1; `kMaxFrameBytes` in cpp/core). */
 private const val MAX_MESSAGE_BYTES = 16 * 1024 * 1024
 private const val MAX_HANDSHAKE_BYTES = 16 * 1024
 private const val CLOSE_DRAIN_MILLIS = 1_000L
 
-/**
- * One RFC 6455 client socket, from dialing until it is gone: no extensions, no subprotocols, `ws://`
- * only (SPEC §5.1). A thread dials and then reads; another writes, so [send] never blocks and
- * frames go out in the order they were queued, pings included (SPEC §5.4).
- */
 internal class WebSocketConnection(
   val id: Long,
   val url: String,
   private val connectTimeoutMillis: Int,
   private val listener: Listener,
 ) {
-  /** Called on this connection's threads. */
   interface Listener {
     fun opened(connection: WebSocketConnection)
     fun text(connection: WebSocketConnection, bytes: ByteArray)
@@ -40,7 +33,6 @@ internal class WebSocketConnection(
     fun ended(connection: WebSocketConnection, why: String)
   }
 
-  /** The core's id of this socket, 0 until it opens. The owner's, as is [dropped]. */
   var core = 0L
   var dropped = false
 
@@ -50,7 +42,6 @@ internal class WebSocketConnection(
   private val random = SecureRandom()
   @Volatile private var socket: Socket? = null
   @Volatile private var aborted = false
-  /** Set once a close frame is queued: nothing may follow it. Guarded by `outbox`. */
   private var closing = false
   private var writer: Thread? = null
 
@@ -64,13 +55,10 @@ internal class WebSocketConnection(
     }
   }
 
-  /** Queues a close frame after everything sent so far. */
   fun close(code: Int, reason: String) {
-    // 1005 stands for "no code" and is never put on the wire.
     val payload = if (code == NO_STATUS) {
       ByteArray(0)
     } else {
-      // A control frame holds 125 bytes. Cutting inside a character would make the reason invalid UTF-8.
       var text = reason
       while (text.utf8().size > 123) text = text.dropLast(1)
       byteArrayOf((code shr 8).toByte(), code.toByte()) + text.utf8()
@@ -82,7 +70,6 @@ internal class WebSocketConnection(
     }
   }
 
-  /** Drops the socket without a close frame, also while it is still dialing. */
   fun abort() {
     aborted = true
     synchronized(outbox) {
@@ -115,13 +102,11 @@ internal class WebSocketConnection(
     }
   }
 
-  /** Tries each address of `host`: `localhost` has two, and `adb reverse` need not listen on both. */
   private fun dial(host: String, port: Int): Socket {
     var failure: IOException? = null
     for (address in InetAddress.getAllByName(host)) {
       val next = Socket()
       socket = next
-      // `abort` sets the flag before it reads `socket`, so one of the two closes this.
       if (aborted) {
         next.close()
         break
@@ -175,9 +160,7 @@ internal class WebSocketConnection(
     if (accept != Base64.encodeToString(digest, Base64.NO_WRAP)) throw IOException("a wrong Sec-WebSocket-Accept")
   }
 
-  /** Reads frames until the socket is over, and says why. */
   private fun read(dialed: Socket, input: DataInputStream): String {
-    /** The opcode of the fragmented message being collected, or 0. */
     var fragmented = 0
     val fragments = ByteArrayOutputStream()
     while (true) {
@@ -188,11 +171,9 @@ internal class WebSocketConnection(
       var length = (second and 0x7F).toLong()
       if (length == 126L) length = input.readUnsignedShort().toLong()
       else if (length == 127L) length = input.readLong()
-      // No extension was offered, and a server never masks.
       if (first and 0x70 != 0 || second and 0x80 != 0) return fail(dialed, input, PROTOCOL_ERROR, "a malformed frame")
       val control = opcode >= CLOSE
       if (control && (!final || length < 0 || length > 125)) return fail(dialed, input, PROTOCOL_ERROR, "a malformed control frame")
-      // Checked before the payload is allocated.
       if (length < 0 || length > MAX_MESSAGE_BYTES - fragments.size()) return fail(dialed, input, TOO_BIG, "message too big")
       val payload = ByteArray(length.toInt())
       input.readFully(payload)
@@ -227,7 +208,6 @@ internal class WebSocketConnection(
     if (opcode == TEXT) listener.text(this, message) else listener.binary(this, message)
   }
 
-  /** The peer's close frame: answered with its code, unless ours went first. */
   private fun closed(payload: ByteArray): String {
     val code = if (payload.size >= 2) ((payload[0].toInt() and 0xFF) shl 8) or (payload[1].toInt() and 0xFF) else NO_STATUS
     close(code, "")
@@ -236,7 +216,6 @@ internal class WebSocketConnection(
     return "close code $code $reason".trim()
   }
 
-  /** Closes with `code`, then reads what is still coming, so that closing does not reset the connection first. */
   private fun fail(dialed: Socket, input: InputStream, code: Int, why: String): String {
     close(code, why)
     runCatching {
@@ -261,12 +240,10 @@ internal class WebSocketConnection(
         }
       }
     } catch (error: Throwable) {
-      // The reader wakes up with an error and reports it.
       runCatching { dialed.close() }
     }
   }
 
-  /** One final, masked frame, in one buffer so that it leaves in one write. */
   private fun encode(opcode: Int, payload: ByteArray): ByteArray {
     val size = payload.size
     val header = when {
@@ -308,7 +285,6 @@ internal class WebSocketConnection(
     private const val NO_STATUS = 1005
     private const val TOO_BIG = 1009
 
-    // SPEC-GAP: §5.1 defines `ws://` only; iOS also takes `wss://`, this client has no TLS.
     fun accepts(url: String): Boolean = runCatching {
       val uri = URI(url)
       uri.scheme.equals("ws", ignoreCase = true) && !uri.host.isNullOrEmpty()

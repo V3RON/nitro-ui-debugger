@@ -23,7 +23,7 @@ std::optional<ChannelError> errorOf(std::optional<ResetReason> reason) {
   return std::nullopt;
 }
 
-} // namespace
+}
 
 std::vector<std::shared_ptr<Stream>> Link::streams() const {
   std::vector<std::shared_ptr<Stream>> all;
@@ -203,6 +203,6 @@ void Link::expire() {
   }
 }
 
-} // namespace nitrodebugger::wire
+}
 
 #endif

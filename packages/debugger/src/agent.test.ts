@@ -1,4 +1,3 @@
-// The agent and the facade against fake native objects, as the plugin would bundle them.
 import { beforeEach, describe, expect, mock, test } from 'bun:test'
 import { hubURL } from './hub-url'
 
@@ -28,7 +27,6 @@ class FakeSession {
   setEnabledListener(...args: unknown[]): void {
     this.calls.push(['setEnabledListener', ...args])
   }
-  /** Every HybridObject has it. */
   dispose(): void {
     this.calls.push(['dispose'])
   }
@@ -37,7 +35,6 @@ class FakeSession {
 mock.module('./DebugSession.nitro', () => ({ DebugSession: FakeSession }))
 mock.module('nitro-ui-dev', () => ({ DevBundles: { getServerURL: () => serverURL() } }))
 
-// What the plugin does to the agent as it bundles it.
 Bun.plugin({
   name: 'inline-agent-config',
   setup(build) {
@@ -51,7 +48,6 @@ Bun.plugin({
 const global = globalThis as { __nitroUIDebuggerSession?: unknown }
 console.warn = (message: string) => void warnings.push(message)
 
-/** Evaluates the agent again, as a second copy in the same runtime would. */
 const runAgent = (): Promise<unknown> => {
   delete require.cache[require.resolve('./agent')]
   return import('./agent')
@@ -71,7 +67,6 @@ describe('agent', () => {
     expect(created).toHaveLength(1)
     expect(session).toBeDefined()
     expect(global.__nitroUIDebuggerSession).toBe(session)
-    // It ran twice: the native side ignores a URL it is already connected to.
     expect(connected).toEqual(['ws://192.168.1.4:9230/device', 'ws://192.168.1.4:9230/device'])
     expect(warnings).toEqual([])
   })

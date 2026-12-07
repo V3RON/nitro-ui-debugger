@@ -20,10 +20,6 @@ Core& core() {
   return other != nullptr ? *other : Core::shared();
 }
 
-/**
- * `reply_ctx` is a ticket into this table, not a pointer, so a module that
- * replies twice by mistake is ignored instead of touching freed memory.
- */
 struct Replies {
   std::mutex mutex;
   std::map<uintptr_t, Responder> waiting;
@@ -65,7 +61,6 @@ std::optional<std::string> optionalString(const char* value) {
 
 int registerDomain(const char* domain, nd_handler_fn handler, void* user) {
   if (domain == nullptr || handler == nullptr || isReservedDomainName(domain)) return -1;
-  // SPEC-GAP: the v1 signature has no version, so C domains are version 1.
   const bool registered = core().registerDomain(domain, 1, [handler, user](const Request& request, Responder respond) {
     handler(user, request.method.c_str(), request.params.c_str(), reply, Replies::get().add(std::move(respond)));
   });
@@ -129,13 +124,13 @@ constexpr nd_api_v1 api = {
     setEnabledListener,
 };
 
-} // namespace
+}
 
 void setCApiCore(Core* other) {
   testCore.store(other);
 }
 
-} // namespace nitrodebugger
+}
 
 extern "C" __attribute__((visibility("default"), used)) const nd_api_v1* nitro_debug_api_v1(void) {
   return &nitrodebugger::api;

@@ -1,5 +1,3 @@
-// A "device" for test/check.test.ts: the real core and the real binding, with the socket's text
-// frames on stdin and stdout, one per line.
 #include "SampleBinding.hpp"
 #include "core/Core.hpp"
 
@@ -25,7 +23,7 @@ private:
   std::mutex _mutex;
 };
 
-} // namespace
+}
 
 int main() {
   Core& core = Core::shared();
@@ -44,5 +42,5 @@ int main() {
   for (std::string line; std::getline(std::cin, line);) core.transportText(connection, line);
   core.transportClosed(connection);
   core.routingThread().waitIdle();
-  std::_Exit(0); // the core and the sample's thread live as long as the process
+  std::_Exit(0);
 }

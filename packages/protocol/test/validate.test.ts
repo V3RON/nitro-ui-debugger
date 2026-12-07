@@ -81,7 +81,6 @@ describe('parseMessage', () => {
     expect(errorsOf(parseMessage(''))[0]).toStartWith('invalid JSON')
   })
 
-  /** A valid event of exactly `bytes` UTF-8 bytes, padded with `filler`. */
   function messageOfSize(bytes: number, filler: string): string {
     const wrap = (padding: string) => JSON.stringify({ method: 'A.b', params: padding })
     const room = bytes - Buffer.from(wrap('')).length
@@ -117,7 +116,7 @@ const params = {
 const hello = (changes: object = {}) => ({ method: 'Device.hello', params: { ...params, ...changes } })
 
 describe('validateHello', () => {
-  test('accepts the §5.3 schema, with and without labels', () => {
+  test('accepts a full hello, with and without labels', () => {
     const plain = hello({ domains: [] })
     expect(validateHello(plain)).toEqual({ ok: true, value: plain as never })
     const android = hello({ identity: { ...identity, platform: 'android', avdName: 'Pixel_8', simulatorUdid: 'u' } })
@@ -127,9 +126,7 @@ describe('validateHello', () => {
   test.each([
     [{ protocol: 2 }, { protocol: 2, link: 1 }],
     [{ link: 3 }, { protocol: 1, link: 3 }],
-    // A newer protocol may change the rest of the message.
     [{ protocol: 2, identity: undefined, domains: undefined }, { protocol: 2, link: 1 }],
-    // ...including dropping or renaming `link`.
     [{ protocol: 2, link: undefined }, { protocol: 2, link: null }],
   ])('reports a version mismatch for %j', (changes, versionMismatch) => {
     const result = validateHello(hello(changes))

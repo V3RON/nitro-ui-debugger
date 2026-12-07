@@ -1,4 +1,3 @@
-/* The header alone, as a C99 module sees it, and the v1 layout (frozen). */
 #include <NitroDebugger/nitro_debug.h>
 
 #define ASSERT_LAYOUT(name, condition) typedef char name[(condition) ? 1 : -1]

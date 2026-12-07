@@ -1,4 +1,3 @@
-// AcmeStorageDebugging against the real core, with a fake socket to the hub.
 #include "AcmeStorageDebugging.hpp"
 #include "core/CApi.hpp"
 #include "support.hpp"
@@ -10,7 +9,6 @@ using test::Harness;
 
 namespace {
 
-/** The next message the device sends, waiting for the module's own thread. */
 std::string next(Harness& h) {
   std::vector<std::string> messages;
   test::await([&] {
@@ -21,7 +19,7 @@ std::string next(Harness& h) {
   return messages[0];
 }
 
-} // namespace
+}
 
 TEST(serves_keys_off_the_routing_thread_and_cleans_up) {
   static Harness* const h = new Harness();
@@ -35,7 +33,6 @@ TEST(serves_keys_off_the_routing_thread_and_cleans_up) {
     return std::string(R"(["theme","token"])");
   });
   CHECK(debugging != nullptr);
-  // The name is taken now.
   CHECK(acmestorage::Debugging::start(nitro_debug_api_v1(), [] { return std::string("[]"); }) == nullptr);
   CHECK(acmestorage::Debugging::start(nullptr, [] { return std::string("[]"); }) == nullptr);
 
@@ -53,8 +50,6 @@ TEST(serves_keys_off_the_routing_thread_and_cleans_up) {
   CHECK_EQ(test::errorOf(next(*h)), "Internal");
   fail = false;
 
-  // No events until a tool enables the domain. The reply after it shows the module's thread is past the
-  // refresh, so nothing is left to send once the domain is enabled.
   h->receive(R"({"method":"AcmeStorage.refresh"})");
   h->receive(R"({"id":30,"method":"AcmeStorage.keys"})");
   CHECK_EQ(next(*h), R"({"id":30,"result":{"keys":["theme","token"]}})");

@@ -1,11 +1,7 @@
-// A TCP proxy between the devices and a hub that can go silent: it stops forwarding both ways and closes
-// nothing, like a dead Wi-Fi link or a frozen `adb reverse` hop. It also reads the devices' WebSocket frames,
-// so a run can say how often they pinged and with what code they closed.
 import { connect, createServer, type Server, type Socket } from 'node:net'
 
 export type DeviceClose = { at: number; code: number; reason: string }
 
-/** Reads one device-to-hub stream: the upgrade request, then masked frames. */
 function frames(onFrame: (opcode: number, payload: Buffer) => void): (chunk: Buffer) => void {
   let buffer = Buffer.alloc(0)
   let upgraded = false
@@ -40,9 +36,7 @@ function frames(onFrame: (opcode: number, payload: Buffer) => void): (chunk: Buf
 }
 
 export class FreezeProxy {
-  /** The close frames devices sent, forwarded or not. */
   readonly closes: DeviceClose[] = []
-  /** The longest time one connection went between two pings from its device, since the last `resetPingGap`. */
   longestPingGapMs = 0
   pings = 0
   private frozen = false
@@ -82,7 +76,6 @@ export class FreezeProxy {
       [hub, device],
     ] as const) {
       this.sockets.add(from)
-      // What one side did is done to the other, unless frozen: then it waits, the end of a stream included.
       from.on('data', (chunk) => this.forward(() => void (to.writable && to.write(chunk))))
       from.on('end', () => this.forward(() => to.end()))
       from.on('close', () => {
@@ -98,12 +91,10 @@ export class FreezeProxy {
     else step()
   }
 
-  /** From now on nothing gets through either way, and nothing is closed. New connections get no answer. */
   freeze(): void {
     this.frozen = true
   }
 
-  /** The path works again: what was held goes through, in order. */
   thaw(): void {
     this.frozen = false
     for (const step of this.held.splice(0)) step()

@@ -18,7 +18,6 @@ namespace nitrodebugger {
 
 namespace {
 
-/** What `sendBlob` has collected for the handler now running on this thread. */
 struct PendingReply {
   const void* session;
   std::vector<std::vector<uint8_t>> blobs;
@@ -35,7 +34,6 @@ private:
   PendingReply* const _previous;
 };
 
-/** Answers one request exactly once, also when its task is destroyed without having run. */
 class Answer {
 public:
   explicit Answer(Responder respond) : _respond(std::move(respond)) {}
@@ -54,20 +52,15 @@ Result runtimeGone() {
   return Result::failure(ErrorCode::TargetUnavailable, "the JS runtime was destroyed");
 }
 
-} // namespace
+}
 
 struct JsSession::State {
   explicit State(std::shared_ptr<BlobSink> blobs) : blobs(std::move(blobs)) {}
 
   std::atomic<bool> ended{false};
-  /**
-   * Held while `ended` is set, and while a reply that names channels goes out: such
-   * a reply is either sent before the runtime ends or its channels are reset.
-   */
   std::mutex replying;
   const std::shared_ptr<BlobSink> blobs;
 
-  /** JS thread: runs the handler and answers with what it returned or threw. */
   template <typename Call>
   void run(const Call& call, const Request& request, Answer& answer) {
     try {
@@ -77,26 +70,20 @@ struct JsSession::State {
         const Running scope(reply);
         json = call(request.method, request.params);
       }
-      // Channels are opened only for a handler that returned, so a thrown one leaves none behind.
       if (reply.blobs.empty()) return answer.send(Result::success(std::move(json)));
       answerWithBlobs(request, std::move(json), std::move(reply.blobs), answer);
     } catch (const std::exception& error) {
-      // SPEC-GAP: §6.4 does not say how a JS handler picks an error code. As in the C ABI (C.1), a message
-      // starting with `<Code>: ` picks it; anything else is Internal.
       answer.send(Result::failureFromText(error.what()));
     } catch (...) {
       answer.send(Result::failure(ErrorCode::Internal, "the handler threw"));
     }
   }
 
-  /** Answers with a channel for each blob, or with an error that leaves no channel open. */
   void answerWithBlobs(const Request& request, std::string json, std::vector<std::vector<uint8_t>> bytes,
                        Answer& answer) {
     if (ended) return answer.send(runtimeGone());
-    // The core replaces a result that is not JSON with an error, which would name no channel.
     if (!json::isValid(json)) return answer.send(Result::success(std::move(json)));
 
-    // The core replaces an oversized reply too.
     if (!replyFits(json, bytes.size())) {
       return answer.send(Result::failure(ErrorCode::Internal, "the response is larger than 1 MiB"));
     }
@@ -118,19 +105,15 @@ JsSession::JsSession(Core& core, std::shared_ptr<BlobSink> blobs)
     : _core(core), _state(std::make_shared<State>(std::move(blobs))), _generation(core.runtimeCreated()) {}
 
 JsSession::~JsSession() {
-  // So a task already queued on the JS thread does not start a handler, and one that is running
-  // sends no channel.
   {
     const std::lock_guard lock(_state->replying);
     _state->ended = true;
   }
-  // Drops this runtime's handlers and listeners, and with them the JS functions they hold.
   _core.runtimeDestroyed(_generation);
 }
 
 void JsSession::registerDomain(const std::string& name, JsHandler handler) {
   const auto call = std::make_shared<const decltype(handler.call)>(std::move(handler.call));
-  // The core holds this closure, so it captures the state and never the session.
   Handler serve = [state = _state, post = std::move(handler.post), call](const Request& request, Responder respond) {
     const auto answer = std::make_shared<Answer>(std::move(respond));
     const bool posted = post([state, call, request, answer] {
@@ -139,7 +122,6 @@ void JsSession::registerDomain(const std::string& name, JsHandler handler) {
     });
     if (!posted) answer->send(runtimeGone());
   };
-  // SPEC-GAP: the JS signature has no version, so JS domains are version 1, as C ABI domains are.
   if (!_core.registerJsDomain(_generation, name, 1, std::move(serve))) {
     throw std::runtime_error("cannot register the domain \"" + name + "\": the name is invalid, reserved or already taken");
   }
@@ -147,7 +129,6 @@ void JsSession::registerDomain(const std::string& name, JsHandler handler) {
 
 void JsSession::emit(const std::string& domain, const std::string& event, const std::string& json) {
   if (_core.emitFromRuntime(_generation, domain, event, json)) return;
-  // The core dropped it. Being disconnected is expected; arguments it never accepts are a programming error.
   const std::string refused = "cannot emit \"" + domain + "." + event + "\": ";
   if (!isValidDomainName(domain) || domain == "Device" || domain == "Target" || domain == "Hub" || event.empty()) {
     throw std::runtime_error(refused + "the domain name is invalid or the debugger's own, or the event name is empty");
@@ -173,19 +154,16 @@ void JsSession::setEnabledListener(const std::string& domain, EnabledListener li
 }
 
 std::string coreState(Core& core, std::chrono::milliseconds timeout) {
-  // The answer comes on the routing thread, which cannot wait for itself.
   if (core.routingThread().isCurrent()) return "null";
   const auto answer = std::make_shared<std::promise<std::string>>();
   auto state = answer->get_future();
   core.call("Device.state", std::nullopt, [answer](const Result& result) {
     answer->set_value(result.ok() ? result.json : "null");
   });
-  // SPEC-GAP: `state()` is synchronous and the core answers asynchronously. The wait is bounded, so a
-  // native handler stuck on the routing thread cannot hang the JS thread.
   if (state.wait_for(timeout) != std::future_status::ready) return "null";
   return state.get();
 }
 
-} // namespace nitrodebugger
+}
 
 #endif

@@ -1,4 +1,3 @@
-// Channels relayed through the hub (§5.5).
 import { describe, expect, it } from 'bun:test'
 import type { LinkChannel } from 'nitro-ui-debugger-link'
 
@@ -26,14 +25,12 @@ async function receive(channel: LinkChannel): Promise<Uint8Array> {
 
 const open = (client: Client) => client.link.openChannel({ signal: new AbortController().signal })
 
-/** Accepts the channels of the next matching message inside its handler, as a real peer must. */
 function acceptOnArrival(client: Client, match: (m: Record<string, any>) => boolean) {
   return new Promise<{ message: Record<string, any>; channels: LinkChannel[] }>((resolve, reject) => {
     client.onMessage = (message) => {
       if (!match(message)) return
       client.onMessage = undefined
       try {
-        // Throws unless the OPEN arrived before the JSON that names it.
         resolve({ message, channels: message.channels.map((id: string) => client.link.acceptChannel(id)) })
       } catch (error) {
         reject(error)
@@ -65,7 +62,6 @@ describe('relayed channels', () => {
     const received = await Promise.all(channels.map(receive))
     await Promise.all(sent)
     expect(received.map((bytes, i) => Buffer.from(bytes).equals(data[i]!))).toEqual([true, true])
-    // The event sent after the reply arrives after it.
     await tool.next((m) => m.method === 'Target.created')
     expect(tool.all.findIndex((m) => m.id === id)).toBeLessThan(tool.all.findIndex((m) => m.method === 'Target.created'))
     await until(() => hub.hub.relayedChannels === 0, 'the relay to finish')
@@ -153,7 +149,6 @@ describe('relayed channels', () => {
     const reader = channels[0]!.readable.getReader()
     expect((await reader.read()).value).toHaveLength(1000)
 
-    // Bigger than the whole queue, so the hub opens its channel and then has to drop it.
     const doomed = tool.request('Heap.snapshot', undefined, { device: two.key })
     const second = await two.next((m) => m.method === 'Heap.snapshot')
     const lost = await open(two)
@@ -173,7 +168,6 @@ describe('relayed channels', () => {
     const [one, two] = [await connectDevice(hub), await connectDevice(hub, { stableId: 'stable-2' })]
     const tool = await connectTool(hub)
 
-    // One device fills all 64 slots of the hub's link to the tool.
     const full = tool.request('Heap.snapshot', undefined, { device: one.key })
     const first = await one.next((m) => m.method === 'Heap.snapshot')
     const arrival = acceptOnArrival(tool, (m) => m.id === full)
@@ -192,7 +186,6 @@ describe('relayed channels', () => {
     await tool.sync()
     expect(tool.all.filter((m) => m.id === waiting)).toEqual([])
 
-    // Both directions of one channel end, which frees its slot.
     const drained = receive(channels[0]!)
     await held[0]!.writable.close()
     await channels[0]!.writable.close()

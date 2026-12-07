@@ -99,7 +99,6 @@ public enum NitroDebug {
   }
 }
 
-/// A Swift closure as the `void*` of a C callback.
 private final class Box<Value> {
   let value: Value
   init(_ value: Value) { self.value = value }

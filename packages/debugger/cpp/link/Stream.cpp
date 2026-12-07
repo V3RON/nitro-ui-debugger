@@ -22,7 +22,7 @@ ResetReason resetReasonOf(ChannelError error) {
   }
 }
 
-} // namespace
+}
 
 Stream::Stream(Env& env, std::weak_ptr<Link> link, uint32_t number, std::string id, bool ownedByUs)
     : number(number),
@@ -85,7 +85,6 @@ void Stream::end(Channel::Done done) {
   advanceWrites();
 }
 
-/** Moves waiting writes into the window, one after the other, as a WritableStream does. */
 void Stream::advanceWrites() {
   while (!_writes.empty() && !_failure && !_stoppedByPeer) {
     Write& front = _writes.front();
@@ -176,7 +175,6 @@ void Stream::onData(const uint8_t* payload, size_t length) {
 
 void Stream::onEnd() {
   if (_failure) {
-    // The peer's END still ends its direction after this side failed; the slot frees once both are done.
     _inEnded = true;
     checkDone();
     return;
@@ -200,7 +198,6 @@ void Stream::onStop() {
 void Stream::onCredit(std::optional<uint32_t> amount) {
   if (_failure) return;
   if (!amount || *amount < 1) return invalid("a CREDIT of 0");
-  // Credit acknowledges bytes the peer received, so only bytes handed to the transport count.
   if (_allowance + *amount > _handed + kChannelWindow) return invalid("credit beyond 4 MiB outstanding");
   _allowance += *amount;
   _stall.reset();
@@ -235,7 +232,6 @@ void Stream::invalid(const std::string& rule) {
 
 void Stream::fail(ChannelError error, std::optional<ChannelError> send) {
   if (_failure) return;
-  // The link may hold the only reference, and drops it below.
   const auto keep = shared_from_this();
   _failure = error;
   clearTimers();
@@ -341,8 +337,6 @@ void Stream::deliver() {
   }
 }
 
-// Fragments the reader has not asked for yet are packed into 64 KiB chunks, so a peer's stream of
-// one-byte DATA messages costs no queue entry each.
 void Stream::store(const uint8_t* payload, size_t length) {
   if (_inQueue.empty() && _inTail.empty() && !_reads.empty()) {
     _inQueue.emplace_back(payload, payload + length);
@@ -404,6 +398,6 @@ void Stream::sendControl(std::vector<uint8_t> bytes) {
   if (const auto link = _link.lock()) link->scheduler().binary(std::move(bytes));
 }
 
-} // namespace nitrodebugger::wire
+}
 
 #endif

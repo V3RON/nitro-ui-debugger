@@ -1,7 +1,5 @@
-// A real WebSocket connection between the two Bun adapters, for tests.
 import { BunClientTransport, BunServerTransport, bunWebSocketHandlers } from "../src/adapters/bun-ws.js";
 
-/** a server on a free port; `accepted()` resolves the next connection it takes */
 export function listen(options: { backpressureLimit?: number } = {}) {
   const queue: BunServerTransport[] = [];
   const waiting: ((connection: BunServerTransport) => void)[] = [];
@@ -32,7 +30,6 @@ export function listen(options: { backpressureLimit?: number } = {}) {
   };
 }
 
-/** worker = the dialing end, gateway = the accepting end */
 export async function bunPair(options: { backpressureLimit?: number; via?: (port: number) => Promise<string> } = {}) {
   const server = listen(options);
   const url = options.via ? await options.via(server.port) : server.url;

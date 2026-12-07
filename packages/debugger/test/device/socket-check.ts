@@ -1,9 +1,3 @@
-// A fake hub that treats the device's socket badly (see README.md): fragments, pings inside a message,
-// close codes, an oversized and a malformed frame, a handshake that never ends, a dropped connection and
-// pings that go unanswered.
-// Exits 0 once the device got through all of them, 1 on the first failure.
-//
-//   bun socket-check.ts [port]     default 9231
 import type { Socket } from 'bun'
 
 const port = Number(process.argv[2] ?? 9231)
@@ -26,7 +20,6 @@ const CLOSE = 8
 const PING = 9
 const PONG = 10
 
-/** One unmasked server frame. */
 function frame(opcode: number, payload: Buffer | string, fin = true): Buffer {
   const body = Buffer.from(payload)
   const length = body.length < 126 ? 0 : body.length < 65_536 ? 2 : 8
@@ -95,7 +88,6 @@ class Peer {
     this.waiting?.()
   }
 
-  /** Waits until `ready` gives something, or fails after `ms`. */
   async until<T>(ready: () => T | undefined, what: string, ms = 5_000): Promise<T> {
     const deadline = Date.now() + ms
     for (;;) {
@@ -196,7 +188,6 @@ Bun.listen<undefined>({
 
 let previousEnd = 0
 
-/** The device's next connection; after the first, checks that it waited about 2 s. */
 async function connection(): Promise<Peer> {
   const deadline = Date.now() + 120_000
   while (accepted.length === 0) {
@@ -222,7 +213,6 @@ async function over(peer: Peer) {
 
 print(`listening on ${port}`)
 
-// 1: fragments, pings with payloads both ways, a long message, the hub's close code.
 let peer = await connection()
 await peer.upgrade()
 const hello = await peer.hello()
@@ -243,7 +233,6 @@ expect(pong.payload.toString() === 'inside a message', 'a ping between fragments
 const reply = JSON.parse((await peer.next(TEXT, 'the reply')).payload.toString())
 expect(reply.id === 1 && reply.result !== undefined, `a request in four fragments was answered: ${JSON.stringify(reply.result)}`)
 
-// 200 KiB takes the 64-bit length.
 peer.send(frame(TEXT, JSON.stringify({ id: 2, method: 'Nobody.home', params: { padding: 'x'.repeat(200_000) } })))
 const long = JSON.parse((await peer.next(TEXT, 'the reply to a long message')).payload.toString())
 expect(long.id === 2 && long.error?.code === 'TargetUnavailable', 'a 200 KiB message arrived')
@@ -256,7 +245,6 @@ expect(echoed === 4001, `the close was answered with its code (${echoed})`)
 peer.socket.end()
 await over(peer)
 
-// 2: a frame over 16 MiB, refused from its header.
 peer = await connection()
 await peer.upgrade()
 const second = await peer.hello()
@@ -270,7 +258,6 @@ const tooBig = await peer.closed()
 expect(tooBig === 1009, `a frame over 16 MiB was closed with ${tooBig}`)
 await over(peer)
 
-// 3: a reserved bit.
 peer = await connection()
 await peer.upgrade()
 await peer.hello()
@@ -279,21 +266,18 @@ const malformed = await peer.closed()
 expect(malformed === 1002, `a reserved bit was closed with ${malformed}`)
 await over(peer)
 
-// 4: the upgrade is never answered.
 peer = await connection()
 await peer.gone(8_000)
 const held = Date.now() - peer.openedAt
 expect(held > 4_000 && held < 7_000, `an unanswered upgrade was given up after ${held} ms`)
 previousEnd = Date.now()
 
-// 5: the connection drops without a close frame.
 peer = await connection()
 await peer.upgrade()
 await peer.hello()
 peer.socket.end()
 await over(peer)
 
-// 6: it still works.
 peer = await connection()
 await peer.upgrade()
 const last = await peer.hello()
@@ -301,7 +285,6 @@ expect(last.processId === hello.processId, 'still the same process')
 peer.send(frame(TEXT, JSON.stringify({ id: 3, method: 'Device.state' })))
 expect(JSON.parse((await peer.next(TEXT, 'the last reply')).payload.toString()).id === 3, 'and it answers')
 
-// 7: its ping is never answered (§5.1): the device sends no second one and gives the socket up after 6 s.
 const silentFrom = Date.now()
 const silent = await peer.closed(10_000)
 const lasted = Date.now() - silentFrom

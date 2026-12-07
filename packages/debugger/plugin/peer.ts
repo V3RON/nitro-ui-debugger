@@ -1,5 +1,3 @@
-/** One accepted socket: its link, heartbeat state, bounded JSON queue and the requests it owes a reply to. */
-
 import type { ServerWebSocket } from 'bun'
 import type { LinkConnection, Logger, TimerHandle } from 'nitro-ui-debugger-link'
 import type { BunServerTransport } from 'nitro-ui-debugger-link/bun'
@@ -9,26 +7,20 @@ import type { DeviceState } from './device-state'
 export type Role = 'device' | 'tool'
 export type SocketData = { role: Role }
 
-/** A request the hub sent to a peer and has no reply for yet. */
 export type Pending = {
   method: string
   timer: TimerHandle
-  /** Who gets the reply; undefined when the hub asked, or the requester left. */
   from: Peer | undefined
   fromId: number | undefined
-  /** Runs once when the request ends, however it ends. */
   done: ((error?: ErrorObject) => void) | undefined
 }
 
-/** Room above the queue bound for error replies and device state, which tools cannot do without. */
 export const RESERVED_QUEUE_BYTES = 1024 * 1024
 
 export class Peer {
   closed = false
-  /** the hub's request ids on this link */
   nextId = 1
   readonly pending = new Map<number, Pending>()
-  /** per destination, the tail of the forwards from this peer that are still opening channels */
   readonly chains = new Map<Peer, Promise<void>>()
   awaitingPong = false
   missedPongs = 0
@@ -48,15 +40,10 @@ export class Peer {
     return this.role
   }
 
-  /** For the hub's own messages. Forwarded ones go through {@link sendText}, never through here (§7.4). */
   send(message: object, priority: 'normal' | 'reserved' = 'normal'): boolean {
     return this.sendText(JSON.stringify(message), priority)
   }
 
-  /**
-   * Text has no flow control (§5.5), so the hub counts what the peer has not acknowledged and drops past
-   * the bound. `reserved` messages may use the room above it. Returns false when the message was dropped.
-   */
   sendText(text: string, priority: 'normal' | 'reserved' = 'normal'): boolean {
     if (this.closed) return false
     const bytes = Buffer.byteLength(text)
@@ -90,9 +77,7 @@ export class Peer {
 }
 
 export class DevicePeer extends Peer {
-  /** Set by a valid `Device.hello`. */
   session: { key: string; baseKey: string; state: DeviceState } | undefined
-  /** Set when a newer connection takes this one's key. */
   replaced = false
 
   override get label(): string {
@@ -103,7 +88,6 @@ export class DevicePeer extends Peer {
 
 export class ToolPeer extends Peer {
   name: string | undefined
-  /** domains this tool serves for devices */
   readonly domains = new Set<string>()
 
   override get label(): string {

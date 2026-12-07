@@ -1,5 +1,3 @@
-// A TCP proxy that caps each direction, to stand in for a slow network. On loopback the socket is
-// never the bottleneck, so bulk data never queues in front of anything.
 import net from "node:net";
 
 function throttle(from: net.Socket, to: net.Socket, bytesPerMs: number): void {

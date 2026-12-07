@@ -1,16 +1,11 @@
-// Checks a sample library's domain on a running app, as a tool talking to the debugger's hub: `Sample`
-// (this module, C header), `SampleSwiftKotlin` or `SampleJs`. It needs only Bun and this repository.
-// Run it as the only tool that enables the domain. Exits 1 on the first failure.
 import { isDeepStrictEqual, parseArgs } from 'node:util'
 
 const USAGE = `usage: bun tools/check.ts [--domain Sample|SampleSwiftKotlin|SampleJs] [--url ws://127.0.0.1:9230/tool]
                           [--udid <simulatorUdid>] [--avd <avdName>] [--wait <seconds for the device, 30>]`
 
-/** What each sample serves besides `ping`, an unknown method's error and `tick` events. */
 const SAMPLES: Record<string, { later?: true; hubTime?: true; blob?: true }> = {
   Sample: { later: true, hubTime: true },
   SampleSwiftKotlin: { later: true, blob: true },
-  // A JS handler is synchronous.
   SampleJs: { blob: true },
 }
 
@@ -40,7 +35,6 @@ function expect(condition: unknown, what: string): asserts condition {
 
 class Tool {
   readonly ticks: number[] = []
-  /** The device whose ticks are collected. */
   device: string | undefined
   readonly #pending = new Map<number, (message: Message) => void>()
   #nextId = 1
@@ -74,18 +68,15 @@ class Tool {
     return new Tool(socket, domain)
   }
 
-  /** The result of a request; a hub or device error fails the check. */
   async call(method: string, params?: unknown): Promise<any> {
     const { result, error } = await this.send(method, params)
     expect(!error, `${method}: ${error?.code}: ${error?.message}`)
     return result
   }
 
-  /** The whole response. */
   async send(method: string, params?: unknown): Promise<Message> {
     const id = this.#nextId++
     const response = new Promise<Message>((resolve, reject) => {
-      // The hub answers `Timeout` after 10 s; this only covers a hub that says nothing.
       const timer = setTimeout(() => reject(new Failure(`${method}: no reply from the hub`)), 15_000)
       this.#pending.set(id, (message) => {
         clearTimeout(timer)
@@ -97,7 +88,6 @@ class Tool {
     return response
   }
 
-  /** Waits until `count` ticks have arrived. */
   async waitForTicks(count: number, timeoutMs = 6_000): Promise<void> {
     const deadline = Date.now() + timeoutMs
     while (this.ticks.length < count) {
@@ -110,7 +100,6 @@ class Tool {
 const describe = (device: Device) =>
   `${device.deviceKey} (${device.name}${device.simulatorUdid ? `, ${device.simulatorUdid}` : ''}${device.avdName ? `, ${device.avdName}` : ''})`
 
-/** The one connected device that matches and announces `domain`, waiting for it to get there. */
 async function findDevice(
   tool: Tool,
   domain: string,
@@ -140,9 +129,7 @@ async function findDevice(
   }
 }
 
-/** `<domain>.blob` answers with one binary channel of bytes counting 0 to 250, read over a link of its own. */
 async function checkBlob(url: string, device: string, domain: string): Promise<number> {
-  // Only this check needs the link: a plain WebSocket cannot receive a channel.
   const { createLink, SystemClock } = await import('../../../../../packages/link/src/index')
   const { BunClientTransport } = await import('../../../../../packages/link/src/adapters/bun-ws')
   const logger = { debug() {}, info() {}, warn() {}, error() {}, child: () => logger }
@@ -153,7 +140,6 @@ async function checkBlob(url: string, device: string, domain: string): Promise<n
       const message = JSON.parse(text) as Message & { channels?: string[] }
       if (message.id !== 1 || message.method !== undefined) return
       clearTimeout(timer)
-      // A channel has to be accepted inside this handler.
       const [first, ...rest] = (message.channels ?? []).map((id) => link.acceptChannel(id))
       resolve({ message, bytes: first && rest.length === 0 ? new Response(first.readable).arrayBuffer() : undefined })
     })
@@ -202,7 +188,6 @@ async function run(): Promise<void> {
   passed(`${domain}.ping echoes its params`)
 
   if (serves.later) {
-    // A ping sent after `later` must overtake it: the reply comes later, and nothing waits for it.
     const order: string[] = []
     const [later] = await Promise.all([
       tool.call(`${domain}.later`, params).finally(() => order.push('later')),
@@ -215,7 +200,6 @@ async function run(): Promise<void> {
 
   if (serves.hubTime) {
     const time = await tool.call(`${domain}.hubTime`)
-    // The hub's clock, give or take another machine's.
     expect(Math.abs(time?.now - Date.now()) < 60_000, `${domain}.hubTime replied ${JSON.stringify(time)}`)
     passed(`${domain}.hubTime has the hub's time, ${time.now}`)
   }
@@ -241,7 +225,6 @@ async function run(): Promise<void> {
   expect(tool.ticks.length === received, `${domain}.tick ticks arrived after disable`)
   passed(`no ${domain}.tick for 3 s after disable`)
 
-  // The hub hides events nobody enabled, so ask the numbering whether the module itself stopped.
   const last = tool.ticks[received - 1]!
   await tool.call(`${domain}.enable`)
   await tool.waitForTicks(received + 1)
