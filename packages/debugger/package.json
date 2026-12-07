@@ -11,6 +11,11 @@
   "imports": {
     "#nitro/*": "./nitrogen/generated/shared/javascript/*.cjs"
   },
+  "nitroUI": {
+    "android": {
+      "activityInitializer": "com.margelo.nitro.app.nitrodebugger.NitroDebuggerStartup"
+    }
+  },
   "dependencies": {
     "nitro-ui-debugger-link": "workspace:*",
     "nitro-ui-debugger-protocol": "workspace:*"
