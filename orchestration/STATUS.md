@@ -4,7 +4,7 @@ Last update: 2026-12-07. **Orchestration running.** Repo: https://github.com/V3R
 
 ## Next step
 
-T1, T2 merged. T3 in review round 2; T8 implementing. When T3 passes and merges (wire + ABI freeze): delegate T4 ‖ T7 (briefs ready: briefs/T4.md, briefs/T7.md). At the T4/T7 merges, wire T7's `BlobSink` to T4's blob helper. At the T7/T8 merges, make sure the agent's config placeholder token matches the plugin's (T7 brief says `__NITRO_DEBUGGER_CONFIG__`; T8 picks its own).
+T1, T2 merged. T3 in review round 2; T8 in review round 1. When T3 passes and merges (wire + ABI freeze): delegate T4 ‖ T7 (briefs ready: briefs/T4.md, briefs/T7.md). At the T4/T7 merges, wire T7's `BlobSink` to T4's blob helper.
 
 ## Tasks
 
@@ -18,7 +18,7 @@ T1, T2 merged. T3 in review round 2; T8 implementing. When T3 passes and merges 
 | T5 | blocked (T3, T4, T7) | | | | |
 | T6 | blocked (T3, T4, T7) | | | | |
 | T7 | blocked (T3) | | | | |
-| T8 | implementing | task/T8-plugin | `wave2-T8-r0` | 0 | brief: briefs/T8.md |
+| T8 | in review | task/T8-plugin | `wave2-T8-r0`; reviewer `rev-T8-r1` | 1 | report in (432269c); 50 tests; real dev-server smoke run OK; open: simulatorUdid/avdName not in DeviceInfo |
 | T9 | blocked (T5–T8) | | | | |
 | T10 | blocked (T9) | | | | |
 | T11 | blocked (T8 / T10) | | | | |
