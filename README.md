@@ -31,6 +31,7 @@ Nothing is on npm yet; use it from this repository.
 
 - [Add the debugger to your app](docs/README.md)
 - [Make your library debuggable](docs/THIRD_PARTY.md)
+- [Query your app from the command line](docs/CLI.md)
 - [Build a tool](docs/PROTOCOL.md)
 
 Working on the debugger itself? See [Contributing](CONTRIBUTING.md).

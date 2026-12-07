@@ -14,6 +14,7 @@ export const DOCS = [
   'docs/README.md',
   'docs/THIRD_PARTY.md',
   'docs/PROTOCOL.md',
+  'docs/CLI.md',
   'packages/link/README.md',
   'packages/debugger/test/device/README.md',
 ]
