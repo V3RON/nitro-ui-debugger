@@ -4,7 +4,7 @@ Last update: 2026-12-07. **Orchestration running.** Repo: https://github.com/V3R
 
 ## Next step
 
-Wave 2: T1, T2, T3 merged (wire + ABI frozen). T7, T8 merged; T4 fix round 1 (includes the T7 wiring). Wiring T7↔T4 happens at the T4 merge. At the T4/T7 merges, wire T7's `BlobSink` to T4's blob helper. Then wave 3: T5 → T6 (devices, one at a time).
+Wave 2: T1, T2, T3 merged (wire + ABI frozen). T7, T8 merged; T4 fix round 1 (includes the T7 wiring); T5 (iOS) started early on T4's round 1 code. Wiring T7↔T4 happens at the T4 merge. At the T4/T7 merges, wire T7's `BlobSink` to T4's blob helper. Then wave 3: T5 → T6 (devices, one at a time).
 
 ## Tasks
 
@@ -15,7 +15,7 @@ Wave 2: T1, T2, T3 merged (wire + ABI frozen). T7, T8 merged; T4 fix round 1 (in
 | T2 | done | main | `wave1-T2-r0`; reviewer `rev-T2-r1` | 1 | PASS (reviews/T2-r1.md); orchestrator fixed 3 minors + 2 nits (5563dc8); merged |
 | T3 | done | main | `wave1-T3-r0`, fixer `wave1-T3-r1fix`; reviewers `rev-T3-r1`, `rev-T3-r2` | 2 | PASS r2 (reviews/T3-r2.md); orchestrator fixed listener guard; D-10; merged. **C ABI, wire format and `protocol: 1` frozen** (additive changes only) |
 | T4 | fixing (round 1) | task/T4-fix1 (from task/T4-link-cpp) | `wave2-T4-r0`; reviewer `rev-T4-r1`; fixer `wave2-T4-r1fix` | 1 | CHANGES_REQUIRED (reviews/T4-r1.md): blobs exhaust 64 slots (stop() after end()); round also merges main and wires T7 sendBlob |
-| T5 | blocked (T3, T4, T7) | | | | |
+| T5 | implementing (early, on T4 round 1) | task/T5-ios | `wave3-T5-r0` | 0 | brief: briefs/T5.md; started before T4 merged (user asked); blob/1 MiB device step after T4-fix1 merges. Device session: T5 only |
 | T6 | blocked (T3, T4, T7) | | | | |
 | T7 | done | main | `wave2-T7-r0`, fixer `wave2-T7-r1fix`; reviewers `rev-T7-r1`, `rev-T7-r2` | 2 | PASS r2 (reviews/T7-r2.md); merged. `sendBlob` throws until wired to T4 (BlobSinkWiring.cpp, 3 steps); at wiring also: guard empty `abort` in `~ReplyChannels`, use `Request::connection` in the reconnect test, size check before opening channels (r2 nits). Old NitroDebugger placeholder → T5 |
 | T8 | done | main | `wave2-T8-r0`, fixer `wave2-T8-r1fix`; reviewers `rev-T8-r1`, `rev-T8-r2` | 2 | PASS r2 (reviews/T8-r2.md); orchestrator fixed late disable on a moved key; merged |
@@ -26,7 +26,7 @@ Wave 2: T1, T2, T3 merged (wire + ABI frozen). T7, T8 merged; T4 fix round 1 (in
 ## Machine
 
 - Free disk at last check: about 13 GB on 2026-12-07 (minimum for native builds: 8 GB).
-- Devices in use: none. Spike simulators deleted; emulators stopped.
+- Devices in use: T5 may create one simulator (`Debug-T5-A`). Spike simulators deleted; emulators stopped.
 - Dev server: not running.
 
 ## Decisions on record
