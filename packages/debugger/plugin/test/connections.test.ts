@@ -224,6 +224,15 @@ describe('duplicate keys', () => {
     expect(['Log.entry', 'Vendor.changed'].map((method) => tool.received(method)[0]?.device)).toEqual([KEY, KEY])
   })
 
+  it('follows a moved key for a late disable', async () => {
+    const { tool, stale, current } = await reconnectedTwice()
+    await stale.link.close()
+    await current.next((m) => m.method === 'Log.enable')
+    // The tool enabled Vendor on `#2`, which is gone now; its disable still reaches the device.
+    expect((await tool.call('Vendor.disable', undefined, { device: `${KEY}#2` })).result).toEqual({})
+    await current.next((m) => m.method === 'Vendor.disable')
+  })
+
   it('keeps the key when the newer socket goes first, and does not remember the #2', async () => {
     const { tool, stale, current, connect } = await reconnectedTwice()
     await current.link.close()

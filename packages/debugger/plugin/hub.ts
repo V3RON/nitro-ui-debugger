@@ -129,6 +129,8 @@ class HubServer implements Hub {
   readonly #toolDomains = new Map<string, ToolPeer>()
   /** device key -> domain -> subscribers; outlives the device's socket */
   readonly #subscriptions = new Map<string, Map<string, Subscription>>()
+  /** a key whose subscriptions moved (see `#handOver`) -> where they went; lets a late `disable` find them */
+  readonly #movedKeys = new Map<string, string>()
   /**
    * processId -> the key it had, so a reconnecting app keeps its suffix, and when a live socket of it was
    * last replaced. Least recently seen first, and bounded: every cold start is a new processId.
@@ -378,7 +380,12 @@ class HubServer implements Hub {
       this.#logger.info(`${heir.label} takes its key back from ${heirKey}`)
       this.#announceRemoved(heirKey)
     }
-    this.#moveSubscriptions(takesKey ? heirKey : leftKey, key)
+    const movedFrom = takesKey ? heirKey : leftKey
+    this.#moveSubscriptions(movedFrom, key)
+    this.#movedKeys.delete(movedFrom)
+    this.#movedKeys.set(movedFrom, key)
+    // why: bounded like the process map; only recent moves can still have a tool disabling on the old key.
+    if (this.#movedKeys.size > 256) this.#movedKeys.delete(this.#movedKeys.keys().next().value!)
     for (const [domain, subscription] of this.#subscriptions.get(key) ?? []) {
       if (!enabled.has(domain) && subscription.tools.size > 0) this.#ask(heir, `${domain}.enable`)
     }
@@ -860,6 +867,12 @@ class HubServer implements Hub {
     call: Omit<RequestMessage, 'id'> & { id?: number },
     text: string,
   ): void {
+    // A tool that never saw the move still disables on the old key; follow it while nothing else holds that key.
+    for (let hops = 0; hops < 8 && !this.#subscriptions.has(key) && !this.#devices.has(key); hops++) {
+      const moved = this.#movedKeys.get(key)
+      if (moved === undefined) break
+      key = moved
+    }
     const domains = this.#subscriptions.get(key)
     const subscription = domains?.get(domain)
     const wasLast = subscription?.tools.delete(tool) === true && subscription.tools.size === 0
