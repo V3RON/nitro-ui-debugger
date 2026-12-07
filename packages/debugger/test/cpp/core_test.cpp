@@ -436,6 +436,21 @@ TEST(an_enabled_js_domain_stays_enabled_through_a_reload) {
   CHECK_EQ(changes, (std::vector<std::string>{"first", "on", "off"}));
 }
 
+TEST(an_older_runtime_cannot_take_a_newer_runtimes_enabled_listener) {
+  Harness h;
+  const int first = h.core.runtimeCreated();
+  const int second = h.core.runtimeCreated();
+  CHECK(h.core.registerJsDomain(second, "AppState", 1, echo()));
+  std::vector<std::string> changes;
+  h.core.setJsEnabledListener(second, "AppState", [&](bool enabled) { changes.push_back(enabled ? "new on" : "new off"); });
+  h.core.setJsEnabledListener(first, "AppState", [&](bool) { changes.push_back("old"); });
+  h.core.runtimeDestroyed(first);
+  h.connect();
+  h.receive("{\"id\":1,\"method\":\"AppState.enable\"}");
+  h.settle();
+  CHECK_EQ(changes, (std::vector<std::string>{"new on"}));
+}
+
 // ---- Calls ----
 
 TEST(calls_to_the_hub_resolve_with_its_reply) {

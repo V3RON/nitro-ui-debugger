@@ -869,6 +869,8 @@ void Core::setJsEnabledListener(int generation, const std::string& domain, Enabl
     std::lock_guard lock(_impl->mutex);
     if (!_impl->runtimes.contains(generation)) return;
     if (auto found = _impl->jsEnabledListeners.find(domain); found != _impl->jsEnabledListeners.end()) {
+      // An older runtime may not take a name's listener from a newer one, as with registerJsDomain.
+      if (found->second.generation > generation) return;
       replaced = found->second.listener;
       _impl->jsEnabledListeners.erase(found);
     }
