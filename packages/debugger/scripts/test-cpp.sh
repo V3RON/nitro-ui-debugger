@@ -40,6 +40,12 @@ run() {
 }
 
 run plain
+# AddressSanitizer on macOS does not look for leaks.
+if [[ "$(uname)" == Darwin ]]; then
+  echo "== leaks"
+  leaks --atExit -- "$build/plain/tests" >"$build/leaks.log" 2>&1 || { cat "$build/leaks.log"; exit 1; }
+  grep 'leaks for' "$build/leaks.log"
+fi
 UBSAN_OPTIONS=print_stacktrace=1 run asan-ubsan -fsanitize=address,undefined -fno-sanitize-recover=all
 TSAN_OPTIONS=halt_on_error=1 run tsan -fsanitize=thread
 
@@ -50,7 +56,9 @@ defined() { nm -g "$@" | awk 'NF == 3 && $2 != "U" { sub(/^_/, "", $3); print $3
 defined "$build/plain/tests" | grep -x nitro_debug_api_v1 >/dev/null || { echo "nitro_debug_api_v1 is not exported"; exit 1; }
 echo "nitro_debug_api_v1 is exported"
 
-if defined "$build/plain/nd_yyjson.o" | grep -v '^nd_' | grep -E '^(unsafe_)?yyjson_'; then
+yyjson="$(defined "$build/plain/nd_yyjson.o")"
+[[ -n "$yyjson" ]] || { echo "nd_yyjson.o defines no symbols"; exit 1; }
+if grep -v '^nd_' <<<"$yyjson"; then
   echo "unprefixed yyjson symbols: add them to cpp/core/nd_yyjson_prefix.h"
   exit 1
 fi
@@ -68,9 +76,14 @@ if [[ -n "$(defined "$build"/release/*.o)" ]]; then
   exit 1
 fi
 echo "Release objects define no symbols"
-# DEBUG alone turns the core on, which is how SwiftPM builds it.
-"$CXX" "${cxxflags[@]}" -DDEBUG -c "$package/cpp/core/CApi.cpp" -o "$build/debug/CApi.o"
-defined "$build/debug/CApi.o" | grep -x nitro_debug_api_v1 >/dev/null || { echo "DEBUG does not enable the core"; exit 1; }
+# DEBUG alone turns the core on, which is how SwiftPM builds it; DEBUG=0 does not.
+for flag in -DDEBUG -DDEBUG=1 -DDEBUG=; do
+  "$CXX" "${cxxflags[@]}" "$flag" -c "$package/cpp/core/CApi.cpp" -o "$build/debug/CApi.o"
+  defined "$build/debug/CApi.o" | grep -x nitro_debug_api_v1 >/dev/null || { echo "$flag does not enable the core"; exit 1; }
+done
 echo "DEBUG enables the core"
+"$CXX" "${cxxflags[@]}" -DDEBUG=0 -c "$package/cpp/core/CApi.cpp" -o "$build/debug/CApi.o"
+[[ -z "$(defined "$build/debug/CApi.o")" ]] || { echo "DEBUG=0 enables the core"; exit 1; }
+echo "DEBUG=0 does not"
 
 echo "All checks passed."

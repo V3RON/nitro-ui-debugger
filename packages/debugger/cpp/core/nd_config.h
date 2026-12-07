@@ -4,7 +4,8 @@
 #define NITRO_DEBUGGER_ND_CONFIG_H
 
 #ifndef NITRO_DEBUGGER_ENABLED
-#if defined(DEBUG)
+/* `-DDEBUG=0` is off. The arithmetic also accepts a DEBUG defined as nothing. */
+#if defined(DEBUG) && (2 * DEBUG + 1) != 1
 #define NITRO_DEBUGGER_ENABLED 1
 #else
 #define NITRO_DEBUGGER_ENABLED 0
