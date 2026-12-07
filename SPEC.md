@@ -229,7 +229,7 @@ sequenceDiagram
   participant T as Tool
   participant H as Hub
   participant D as Device (native)
-  T->>H: {id:7, device:"ios-sim:05CD…", method:"Heap.snapshot"}
+  T->>H: {id:7, device:"3f9a5c…", method:"Heap.snapshot"}
   H->>D: {id:7, method:"Heap.snapshot"}
   D->>H: bin OPEN #3 "a9f"
   D->>H: {id:7, result:{snapshot:{channel:0}}, channels:["a9f"]}

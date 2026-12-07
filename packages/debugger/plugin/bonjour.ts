@@ -2,7 +2,7 @@
 
 import type { Logger } from 'nitro-ui-debugger-link'
 
-// D-11: devices browse this type (§7.3). It sits next to the dev server's `_nitroui._tcp`.
+// D-11: the type physical devices are meant to browse (§7.3); no device browses it in v1. It sits next to the dev server's `_nitroui._tcp`.
 export const SERVICE_TYPE = '_nitroui-debug._tcp'
 
 export type Advertiser = (name: string, port: number) => { stop(): void }
