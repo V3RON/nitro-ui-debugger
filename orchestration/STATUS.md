@@ -12,7 +12,7 @@ Wave 1 running: T1 ‖ T2 ‖ T3 implementers delegated (Sonnet 5.5, effort high
 |---|---|---|---|---|---|
 | T0 | done | main | orchestrator | n/a | bun install + nitro-ui prepare OK; deviations D-1…D-5 |
 | T1 | implementing | task/T1-link | delegate `wave1-T1-r0` | 0 | brief: briefs/T1.md |
-| T2 | implementing | task/T2-protocol | delegate `wave1-T2-r0` | 0 | brief: briefs/T2.md |
+| T2 | in review | task/T2-protocol | delegate `wave1-T2-r0`; reviewer `rev-T2-r1` | 1 | report in (c293a29); 66 tests, tsc clean; 11 SPEC-GAPs |
 | T3 | implementing | task/T3-core | delegate `wave1-T3-r0` | 0 | brief: briefs/T3.md |
 | T4 | blocked (T1, T3) | | | | |
 | T5 | blocked (T3, T4, T7) | | | | |
@@ -40,4 +40,5 @@ Wave 1 running: T1 ‖ T2 ‖ T3 implementers delegated (Sonnet 5.5, effort high
 
 ## Open questions for the user
 
-None.
+1. **JS domains on the wire (must settle before T3 merges, when the wire format freezes).** §5.3 says `Target.created` lists the JS domains, but §6.3 has the agent register them after the session (and `Target.created`) exists, and `Device.domainAdded` covers native domains only. Recommendation: send `Device.domainAdded { name, version, target: "js", generation }` for JS domains (additive; native ones omit `target`), and keep `domains` on `Target.created` as whatever is registered at that moment (usually empty). Raised by T2.
+2. **Tool-visible shapes from T2's SPEC-GAPs (needed before T9):** `Log.entry { level, message, timestamp }` with levels debug/log/info/warn/error; `Screenshot.capture` → `{ image: { channel }, format: 'png', width, height }`. Recommendation: accept as is.
