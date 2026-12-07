@@ -9,6 +9,9 @@
     "./agent": "./src/agent.ts",
     "./plugin": "./plugin/index.ts"
   },
+  "bin": {
+    "nitro-ui-debugger": "./cli/index.ts"
+  },
   "imports": {
     "#nitro/*": "./nitrogen/generated/shared/javascript/*.cjs"
   },

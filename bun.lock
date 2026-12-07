@@ -50,6 +50,9 @@
     "packages/debugger": {
       "name": "nitro-ui-debugger",
       "version": "0.0.0",
+      "bin": {
+        "nitro-ui-debugger": "./cli/index.ts",
+      },
       "dependencies": {
         "nitro-ui-debugger-link": "workspace:*",
         "nitro-ui-debugger-protocol": "workspace:*",
