@@ -4,6 +4,7 @@
 //   bun device-check.ts check [blobBytes…] round trips against the `DeviceCheck` JS domain; exits 1 on
 //                                          the first failure. No sizes: no blob step.
 //   MANY=100 bun device-check.ts check     also that many 4 KiB blobs, one after another
+//   bun device-check.ts state              each device's `Device.state` (its connectionId and generation)
 import { createLink, SystemClock, type LinkChannel, type Logger } from 'nitro-ui-debugger-link'
 import { BunClientTransport } from 'nitro-ui-debugger-link/bun'
 
@@ -129,13 +130,21 @@ async function blob(size: number, device: string): Promise<{ bytes: Uint8Array; 
 
 if (mode === 'watch') {
   print(`watching; devices: ${JSON.stringify(await devices())}`)
+} else if (mode === 'state') {
+  for (const info of await devices()) await result('Device.state', undefined, info.deviceKey as string)
+  done = true
+  link.close()
+  process.exit(0)
 } else {
   const found = await devices()
   expect(found.length === 1, `one connected device (${found.length})`)
   const info = found[0]!
   print(`device: ${JSON.stringify(info)}`)
   const device = info.deviceKey as string
-  expect(info.platform === 'ios' && info.simulatorUdid !== undefined, 'an iOS simulator with its UDID')
+  expect(
+    info.platform === 'android' ? info.avdName !== undefined : info.simulatorUdid !== undefined,
+    'an iOS simulator with its UDID, or an Android emulator with its AVD name',
+  )
 
   const state = await result('Device.state', undefined, device)
   const echo = await result('DeviceCheck.echo', { text: 'żółć 🚀', n: 1 }, device)
