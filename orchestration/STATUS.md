@@ -22,7 +22,7 @@ Wave 2: T1, T2, T3 merged (wire + ABI frozen). Wave 2 done: T1–T4, T7, T8 merg
 | T9 | deferred (user, 2026-12-07) | | | | |
 | T10a | merged | task/T10a-sample | `wave3-T10a-r0`; reviewer `rev-T10a-r1` | 1 | review r1 PASS; minor fixed at merge; root workspaces gained `apps/*/Modules/*`. **iOS device check passed** (2026-12-07, own simulator, deleted): `tools/check.ts --udid` all ok at first launch, after a JS reload and after a hub restart; one registration log line per process. `Hub.time` from the device is proven by the host `present` test (simulator and hub share the host clock). **Android device check passed** (2026-12-07, Pixel_8 `-read-only`, killed): `llvm-nm -D` on the APK's library shows `nitro_debug_api_v1` and `ThirdPartySampleStartup_nativeBind`; `tools/check.ts --avd Pixel_8` all ok, before and after a JS reload; one registration line in logcat; no `UnsatisfiedLinkError` |
 | T10 | implementing | task/T10-e2e | `wave4-T10-r0` | | brief `briefs/T10.md`; builds on the T10a sample module; takes over the hub relay-ordering fix |
-| T11 | implementing | task/T11-docs | `wave4-T11-r0` | | runs alongside T10; T10-dependent lines marked `<!-- T10: confirm -->` for the orchestrator |
+| T11 | in review | task/T11-docs | `wave4-T11-r0`; reviewer `rev-T11-r1` | 1 | report in (3408ca0); `docs/examples/run.sh` green per report. Spec gaps to settle: `Hub.broadcast` never sent by the hub (possible T8 gap); a second `registerDomain` in one runtime throws (brief said it replaces); packaging (D-1) stated as workspace-only. Finding passed to T10: an app without the debugger must also drop `nitro-ui-debugger` from `apps/example/package.json` (the CLI links native dependencies even when `modules` omits them) |
 
 ## Machine
 
