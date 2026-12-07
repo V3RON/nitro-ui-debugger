@@ -16,3 +16,12 @@ Every native translation unit of the core is wrapped in `#if NITRO_DEBUGGER_ENAB
 
 ## D-5 (T0): example app wiring
 `apps/example` (create-nitro-ui 0.4.0) depends on `nitro-ui-debugger: workspace:*` and lists `node_modules/nitro-ui-debugger` in `app.json` `modules`. Bun workspaces are declared once at the root (`packages/*`, `apps/*`). The CLI's wrapper for the debugger is `.nitro/native/app-nitrodebugger`.
+
+## D-6 (T2): payloads the spec left open
+T2 filled the payloads §5.3 and §7.5 don't define (listed in SPEC Appendix C.1). `Log.entry` and `Screenshot.capture` shapes accepted by the user on 2026-12-07, together with the rule that v1 defines no domains besides `Device`, `Target`, `Hub`, `Log` and `Screenshot`. The `Hub.*` shapes fill silences in the tool protocol; flagged to the user, not yet confirmed. `deviceKey` is exported from `nitro-ui-debugger-protocol/device-key`, not the main entry, because it needs `node:crypto` and the main entry must load in the app's JS runtime.
+
+## D-7 (T1): the Bun server transport closes a socket that dropped a message
+Bun's server `send()` silently drops a message over `backpressureLimit`. The transport then terminates the connection, since a link with a hole in its stream can't go on; the peer sees its socket close. T8 must set `backpressureLimit` explicitly, above the most JSON it queues for one peer. The adapter also exposes `onPong` and `heartbeat()` so the hub builds the §5.1 heartbeat on the same socket, and it re-asks an acknowledgement ping when the peer answers a newer ping instead (RFC 6455 lets a peer answer only the newest).
+
+## D-8 (user decision, 2026-12-07): domain announcements and enables by name
+Wire change approved by the user before the T3 freeze. Every domain registered after `hello` is announced with `Device.domainAdded { name, version, target?, generation? }`; JS domains carry `target: "js"` and `generation`, so the hub can apply the 5 s JS timeout and list domains per runtime. A newer runtime registering a known name moves the domain. New `Device.domainRemoved { name }` for native `unregister_domain` and for each JS domain dropped when its runtime ends (before `Target.destroyed`). `Target.created`/`destroyed` carry `{ target, generation }` only. The device accepts `enable`/`disable` for any valid domain name, registered or not; enables are cleared on socket drop and the hub re-sends them after every `hello`. SPEC §5.3 and Appendix C.1; `packages/protocol` types updated. The `Hub.*` shapes of D-6 were accepted by the user at the same time.
