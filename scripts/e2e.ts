@@ -272,11 +272,9 @@ async function coldStart(target: Target): Promise<void> {
   })
 }
 
-// Assertion 4b: the command-line tool, run from the app's folder as a user runs it.
 
 const cli = (...args: string[]) => sh(['bunx', '--no-install', 'nitro-ui-debugger', ...args], { cwd: app })
 
-/** A command that must succeed, and the one JSON value it printed. */
 async function cliJson(...args: string[]): Promise<any> {
   const { code, stdout, stderr } = await cli(...args)
   expect(code === 0, `${args.join(' ')} exited ${code}: ${stderr || stdout}`)
@@ -284,9 +282,7 @@ async function cliJson(...args: string[]): Promise<any> {
   return JSON.parse(stdout)
 }
 
-/** `watch` until two events arrive, then SIGINT. */
 async function cliWatch(device: string): Promise<string> {
-  // The installed link itself, not `bunx`, so the signal reaches the CLI.
   const command = [join(app, 'node_modules/.bin/nitro-ui-debugger'), 'watch', 'SampleSwiftKotlin', '--device', device]
   const child = Bun.spawn(command, { cwd: app, stdin: 'ignore', stdout: 'pipe', stderr: 'pipe' })
   try {

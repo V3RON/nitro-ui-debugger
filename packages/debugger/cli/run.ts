@@ -1,4 +1,3 @@
-// The commands. `index.ts` connects them to the process; tests call `run` with their own `Io`.
 import { parseArgs } from 'node:util'
 import type { LinkChannel } from 'nitro-ui-debugger-link'
 import { DOMAIN_NAME_PATTERN, type DeviceInfo, type EventMessage } from 'nitro-ui-debugger-protocol'
@@ -10,18 +9,13 @@ import { CliError, EXIT, usageError, type ExitCode } from './errors'
 import { DEFAULT_CALL_TIMEOUT_S, DEFAULT_URL, HELP, type Command } from './help'
 
 export type Io = {
-  /** Writes one line to stdout; resolves once it is written. */
   out(line: string): Promise<void>
   err(line: string): void
-  /** Whether stdout is a terminal. If not, output is JSON. */
   isTTY: boolean
-  /** Called by `watch` only: resolves when the user stops it. */
   interrupted(): Promise<void>
 }
 
-/** How long to wait for the hub itself: to connect, and for its own replies. */
 const HUB_TIMEOUT_MS = 10_000
-/** Domains whose events every tool gets, with nothing to enable. */
 const ALWAYS_SENT = new Set(['Hub', 'Device', 'Target'])
 
 const OPTIONS = {
@@ -81,13 +75,11 @@ function parse(argv: string[], isTTY: boolean): Invocation | { help: string } {
     throw usageError(`--url must be a ws:// or wss:// address, not "${url}"`, command)
   }
   const timeout = values.timeout === undefined ? DEFAULT_CALL_TIMEOUT_S : Number(values.timeout)
-  // A timer holds at most 2^31 ms.
   if (!(timeout > 0 && timeout <= 2_000_000)) throw usageError('--timeout takes a number of seconds', command)
 
   return { command, args, url, json: values.json ?? !isTTY, device: values.device, timeout, out: values.out }
 }
 
-/** Rejects with `Timeout: <message>` if `work` takes longer. */
 async function within<T>(ms: number, message: string, work: Promise<T>): Promise<T> {
   let timer: ReturnType<typeof setTimeout> | undefined
   const late = new Promise<never>((_, reject) => {
@@ -150,8 +142,6 @@ async function call({ args, url, json, device, timeout, out }: Invocation, io: I
     let key: string | undefined
     if (domain !== 'Hub') {
       key = pickDevice(await listDevices(hub), device).deviceKey
-      // The hub forwards this to the device only if no other tool has the domain enabled, and disables it
-      // again when the CLI disconnects.
       if (!ALWAYS_SENT.has(domain) && name !== 'enable' && name !== 'disable') {
         await hub.request(`${domain}.enable`, undefined, key)
       }
@@ -167,7 +157,6 @@ async function call({ args, url, json, device, timeout, out }: Invocation, io: I
     await io.out(json ? JSON.stringify(payload) : JSON.stringify(payload, null, 2))
   } finally {
     await hub.close()
-    // After a timeout, let a blob that is half written remove its file.
     await sending.catch(() => {})
   }
 }
@@ -187,17 +176,14 @@ async function watch({ args, url, device, out }: Invocation, io: Io): Promise<vo
   let key: string | undefined
   let failed: (error: unknown) => void
   const failure = new Promise<never>((_, reject) => (failed = reject))
-  /** Events are printed in the order they arrived, though saving the bytes of one takes a while. */
   let printed = Promise.resolve()
 
   const print = (event: EventMessage, channels: LinkChannel[]) => {
-    // Read the bytes as they come, whatever is still being printed.
     const saving = files.save(event.method, channels)
     saving.catch(() => {})
     printed = printed
       .then(async () => {
         const saved = await saving.catch((error: unknown) => {
-          // Bytes that never arrived, say from an app that quit: print the event without files and go on.
           if (!(error instanceof CliError) || error.exitCode !== EXIT.protocol) throw error
           io.err(error.message)
           return []
@@ -216,7 +202,6 @@ async function watch({ args, url, device, out }: Invocation, io: Io): Promise<vo
       if (event.method === 'Hub.deviceRemoved') io.err(`${printable(key)} disconnected; still watching`)
       if (event.method === 'Hub.deviceAdded') io.err(`${printable(key)} connected again`)
     }
-    // The hub sends a domain's events only from devices this tool enabled it on, so they need no filter.
     const named = wanted.size === 0 ? ALWAYS_SENT.has(domain) : wanted.has(domain)
     if (named && (ours || !ALWAYS_SENT.has(domain))) print(event, channels)
     else channels.forEach((channel) => channel.abort())
@@ -226,7 +211,6 @@ async function watch({ args, url, device, out }: Invocation, io: Io): Promise<vo
     await askHub(hub, 'Hub.hello', { name: 'nitro-ui-debugger CLI' })
     if (device !== undefined || toEnable.length > 0) key = pickDevice(await listDevices(hub), device).deviceKey
     for (const domain of toEnable) await hub.request(`${domain}.enable`, undefined, key)
-    // On stderr, so a script can wait for it before it makes the app do something.
     io.err(`watching ${[...wanted].join(', ') || 'devices and domains'}${key ? ` on ${key}` : ''}`)
     await hub.closed
     await printed
@@ -234,7 +218,6 @@ async function watch({ args, url, device, out }: Invocation, io: Io): Promise<vo
   }
 
   try {
-    // Closing the connection disables what this tool enabled.
     await Promise.race([interrupted, failure, start()])
     await printed
   } finally {
@@ -249,7 +232,6 @@ const COMMANDS: Record<Command, (invocation: Invocation, io: Io) => Promise<void
   watch,
 }
 
-/** Runs one command line (without `bun` and the script) and returns its exit code. */
 export async function run(argv: string[], io: Io): Promise<ExitCode> {
   try {
     const invocation = parse(argv, io.isTTY)

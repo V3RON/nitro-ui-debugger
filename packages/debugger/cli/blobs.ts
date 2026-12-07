@@ -1,4 +1,3 @@
-// A message's blobs become files, and its `{ "channel": n }` references name them.
 import { mkdir, mkdtemp, open, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
@@ -12,10 +11,8 @@ export class BlobFiles {
   #directory: Promise<string> | undefined
   #count = 0
 
-  /** `out` is where files go; without it, a new temporary folder, made when the first blob arrives. */
   constructor(private readonly out: string | undefined) {}
 
-  /** Reads every channel to its end, at once, into `<method>-<n>.bin`. Files are never overwritten. */
   async save(method: string, channels: LinkChannel[]): Promise<SavedBlob[]> {
     try {
       return await Promise.all(channels.map((channel, index) => this.#saveOne(method, channel, index)))
@@ -33,7 +30,6 @@ export class BlobFiles {
 
   async #saveOne(method: string, channel: LinkChannel, index: number): Promise<SavedBlob> {
     const directory = await (this.#directory ??= this.#makeDirectory())
-    // A method name comes from the other side: nothing in it may reach outside the folder.
     const name = method.replace(/[^A-Za-z0-9._-]/g, '_').slice(0, 100)
     let file: string
     let handle
@@ -48,7 +44,6 @@ export class BlobFiles {
     }
     let byteLength = 0
     try {
-      // A device stops a blob's other direction itself: reading to the end is all there is to do.
       const reader = channel.readable.getReader()
       for (;;) {
         const { value, done } = await reader.read()
@@ -73,7 +68,6 @@ export class BlobFiles {
   }
 }
 
-/** `payload` with each `{ "channel": n }` replaced by `{ channel, file, byteLength }`, and the blobs it never named. */
 export function nameFiles(payload: unknown, saved: SavedBlob[]): { payload: unknown; unnamed: SavedBlob[] } {
   if (saved.length === 0) return { payload, unnamed: [] }
   const named = new Set<SavedBlob>()

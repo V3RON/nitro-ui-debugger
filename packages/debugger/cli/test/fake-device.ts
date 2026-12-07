@@ -1,5 +1,3 @@
-// A device on a real hub that answers like the core does: it acknowledges `enable` and `disable`, answers
-// other requests from `answers`, and sends a reply's bytes as blobs.
 import { Client, helloMessage, type HelloOptions, type HubFixture, type Json } from '../../plugin/test/harness'
 
 export type Answer = {
@@ -8,12 +6,10 @@ export type Answer = {
   blobs?: Uint8Array[]
 }
 
-/** `undefined` leaves a request unanswered. */
 export type Answers = Record<string, (params: any) => Answer | undefined>
 
 export type FakeDevice = Client & {
   key: string
-  /** The methods asked of the device, in order, `enable` and `disable` included. */
   asked: string[]
   emit(method: string, params?: unknown): void
   reply(id: number, answer: Answer): Promise<void>
@@ -51,7 +47,6 @@ export async function fakeDevice(
       : answers[method]
         ? answers[method](params)
         : { error: { code: 'MethodNotFound', message: `no method ${method}` } }
-    // A tool that stops reading resets the blob; the device has nothing to do about it.
     if (answer !== undefined) void reply(id, answer).catch(() => {})
   }
 

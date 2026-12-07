@@ -1,4 +1,3 @@
-// The CLI against a real hub with fake devices: in this process through `run`, and as a process of its own.
 import { describe, expect, it } from 'bun:test'
 import { mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -18,7 +17,6 @@ function scratch(): string {
 
 type Outcome = { code: number; stdout: string; stderr: string }
 
-/** One command in this process. `tty` stands for a terminal on stdout. */
 function cli(fixture: HubFixture | undefined, argv: string[], { tty = false } = {}) {
   const out: string[] = []
   const err: string[] = []
@@ -38,7 +36,6 @@ function cli(fixture: HubFixture | undefined, argv: string[], { tty = false } = 
 const output = (fixture: HubFixture | undefined, argv: string[], options?: { tty?: boolean }) =>
   cli(fixture, argv, options).done
 
-/** The command as a process, which is how users run it. */
 function spawn(argv: string[], env: Record<string, string> = {}) {
   const child = Bun.spawn([process.execPath, bin, ...argv], {
     env: { ...process.env, ...env },
@@ -96,7 +93,6 @@ describe('devices and domains', () => {
       },
       { ...common, deviceKey: tablet.key, name: 'Tablet', platform: 'android', avdName: 'Pixel_8', domains: [] },
     ])
-    // The order of the keys is part of the shape.
     expect(Object.keys(JSON.parse(stdout)[0])).toEqual(
       'deviceKey name platform appId model osVersion simulatorUdid domains'.split(' '),
     )
@@ -187,7 +183,6 @@ describe('device choice', () => {
   it('fails with exit code 2 on a --device that matches none or several', async () => {
     const fixture = await hubFixture()
     const first = await fakeDevice(fixture, TABLET, other)
-    // A second running copy of the AVD: the same identity, so the key gets `#2`.
     const second = await fakeDevice(fixture, TABLET, who)
     expect(second.key).toBe(`${first.key}#2`)
 
@@ -200,7 +195,6 @@ describe('device choice', () => {
       expect(several.code).toBe(2)
       expect(several.stderr).toStartWith(`--device ${ambiguous} matches 2 devices:\n`)
     }
-    // A whole key wins over the start of one.
     expect((await output(fixture, ['call', 'Sample.who', '--device', first.key])).stdout).toBe('"tablet"')
     expect((await output(fixture, ['call', 'Sample.who', '--device', second.key])).stdout).toBe('"phone"')
   })
@@ -214,7 +208,6 @@ describe('call', () => {
     const json = await output(fixture, ['call', 'Sample.echo', JSON.stringify(params)])
     expect(json).toEqual({ code: 0, stdout: JSON.stringify({ echo: params }), stderr: '' })
     expect(phone.asked.slice(0, 2)).toEqual(['Sample.enable', 'Sample.echo'])
-    // The hub disables what a tool enabled when it disconnects.
     await until(() => phone.asked.includes('Sample.disable'), 'the disable')
 
     const human = await output(fixture, ['call', 'Sample.echo', '[1]'], { tty: true })
@@ -287,13 +280,11 @@ describe('call', () => {
     const data = result.files[0].data
     expect(data).toEqual({ channel: 0, file: expect.any(String), byteLength: large.length })
     expect(result.csv).toEqual({ channel: 1, file: expect.any(String), byteLength: 3 })
-    // Not a reference to one of the reply's channels: left alone.
     expect(result.other).toEqual({ channel: 7 })
     expect(dirname(data.file)).toBe(out)
     expect(Buffer.compare(readFileSync(data.file), large)).toBe(0)
     expect(readFileSync(result.csv.file, 'utf8')).toBe('a,b')
 
-    // A second run writes new files, and leaves the first ones.
     writeFileSync(data.file, 'kept')
     const second = JSON.parse((await output(fixture, ['call', 'Sample.blob', '--out', out])).stdout)
     expect(second.csv.file).not.toBe(result.csv.file)
@@ -304,7 +295,6 @@ describe('call', () => {
   it('leaves no half-written file after a timeout, and exits 4 when the device goes away mid-blob', async () => {
     const fixture = await hubFixture()
     const device = await fakeDevice(fixture, PHONE, { 'Sample.stuck': () => undefined })
-    /** Answers `Sample.stuck` with a blob that gets some bytes and never ends. */
     const half = async () => {
       const { id } = await device.next((m) => m.method === 'Sample.stuck', 'the request')
       const channel = await device.link.openChannel({ signal: AbortSignal.timeout(5000) })
@@ -376,7 +366,6 @@ describe('watch', () => {
 
     tablet.emit('Sample.tick', { seq: 1 })
     phone.emit('Sample.tick', { seq: 99 })
-    // An event with bytes is still printed in its turn.
     const channel = await tablet.link.openChannel({ signal: AbortSignal.timeout(5000) })
     tablet.send({ method: 'Zeta.dump', params: { body: { channel: 0 } }, channels: [channel.id] })
     void channel.readable.cancel()
@@ -596,7 +585,6 @@ describe('the process', () => {
     const root = join(import.meta.dir, '../..')
     const { bin: declared } = await Bun.file(join(root, 'package.json')).json()
     expect(join(root, declared['nitro-ui-debugger'])).toBe(bin)
-    // Run through its own first line, as the link in `node_modules/.bin` is.
     const child = Bun.spawn([bin, '--help'], { stdout: 'pipe' })
     expect(await new Response(child.stdout).text()).toContain('Usage: nitro-ui-debugger <command>')
     expect(await child.exited).toBe(0)

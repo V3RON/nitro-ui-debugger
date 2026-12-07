@@ -1,18 +1,14 @@
-// Which device a command talks to, and how devices are printed.
 import type { DeviceInfo } from 'nitro-ui-debugger-protocol'
 
 import { CliError, EXIT } from './errors'
 
-/** What `devices --json` prints for one device. */
 export function summary(device: DeviceInfo) {
   const { deviceKey, name, platform, appId, model, osVersion, simulatorUdid, avdName, domains } = device
-  // `JSON.stringify` drops the labels a device doesn't have.
   return { deviceKey, name, platform, appId, model, osVersion, simulatorUdid, avdName, domains: sorted(domains) }
 }
 
 export const sorted = (domains: DeviceInfo['domains']) => [...domains].sort((a, b) => a.name.localeCompare(b.name))
 
-/** Names come from apps: keep their control characters away from the terminal. */
 export const printable = (text: string) => text.replace(/\p{Cc}/gu, '?')
 
 const label = (device: DeviceInfo) =>
@@ -53,10 +49,6 @@ export function describeDomains(devices: DeviceInfo[]): string {
     .join('\n')
 }
 
-/**
- * The device `wanted` names: its key, simulator UDID or AVD name, or else the start of its key. Without
- * `wanted`, the only device there is.
- */
 export function pickDevice(devices: DeviceInfo[], wanted: string | undefined): DeviceInfo {
   const fail = (message: string, among: DeviceInfo[]) => {
     throw new CliError(EXIT.device, [message, ...among.map(line)].join('\n'))
@@ -68,7 +60,6 @@ export function pickDevice(devices: DeviceInfo[], wanted: string | undefined): D
   }
   const udid = wanted.toLowerCase()
   const tests: ((device: DeviceInfo) => boolean)[] = [
-    // A whole key wins over the start of one: `<key>#2` also starts with `<key>`.
     (device) => device.deviceKey === wanted,
     (device) => device.simulatorUdid?.toLowerCase() === udid || device.avdName === wanted,
     (device) => device.deviceKey.startsWith(wanted),

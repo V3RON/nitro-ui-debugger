@@ -1,5 +1,3 @@
-// What docs/CLI.md shows: every command runs, the output shown is what the CLI prints (the files in
-// `../cli`), and the exit codes are the CLI's. The devices are fakes on a real hub.
 import { describe, expect, it } from 'bun:test'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -83,10 +81,8 @@ function scratch(): string {
   return directory
 }
 
-/** The words of a shell command that has nothing but plain words and single quotes. */
 const words = (line: string) => [...line.matchAll(/'([^']*)'|[^\s']+/g)].map((match) => match[1] ?? match[0])
 
-/** Every CLI command of the doc's `sh` blocks. */
 const commands = codeBlocks(doc)
   .filter((block) => block.language === 'sh')
   .flatMap((block) => block.code.split('\n'))
