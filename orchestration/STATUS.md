@@ -4,7 +4,7 @@ Last update: 2026-12-07. **Orchestration running.** Repo: https://github.com/V3R
 
 ## Next step
 
-Wave 2: T1, T2, T3 merged (wire + ABI frozen). T7, T8 merged; T4 implementing. Wiring T7↔T4 happens at the T4 merge. At the T4/T7 merges, wire T7's `BlobSink` to T4's blob helper. Then wave 3: T5 → T6 (devices, one at a time).
+Wave 2: T1, T2, T3 merged (wire + ABI frozen). T7, T8 merged; T4 in review r1. Wiring T7↔T4 happens at the T4 merge. At the T4/T7 merges, wire T7's `BlobSink` to T4's blob helper. Then wave 3: T5 → T6 (devices, one at a time).
 
 ## Tasks
 
@@ -14,7 +14,7 @@ Wave 2: T1, T2, T3 merged (wire + ABI frozen). T7, T8 merged; T4 implementing. W
 | T1 | done | main | `wave1-T1-r0`; reviewer `rev-T1-r1` | 1 | PASS (reviews/T1-r1.md); orchestrator fixed 2 minors (bd90e8a: ping re-ask, onPong/heartbeat); D-7; merged |
 | T2 | done | main | `wave1-T2-r0`; reviewer `rev-T2-r1` | 1 | PASS (reviews/T2-r1.md); orchestrator fixed 3 minors + 2 nits (5563dc8); merged |
 | T3 | done | main | `wave1-T3-r0`, fixer `wave1-T3-r1fix`; reviewers `rev-T3-r1`, `rev-T3-r2` | 2 | PASS r2 (reviews/T3-r2.md); orchestrator fixed listener guard; D-10; merged. **C ABI, wire format and `protocol: 1` frozen** (additive changes only) |
-| T4 | implementing | task/T4-link-cpp | `wave2-T4-r0` | 0 | brief: briefs/T4.md |
+| T4 | in review | task/T4-link-cpp | `wave2-T4-r0`; reviewer `rev-T4-r1` | 1 | report in (d464e55); 335/335 vectors, 17 transcripts identical, 20 MiB bridge; platforms must call `installDeviceLink`, implement `sendPing`/`transportPong` |
 | T5 | blocked (T3, T4, T7) | | | | |
 | T6 | blocked (T3, T4, T7) | | | | |
 | T7 | done | main | `wave2-T7-r0`, fixer `wave2-T7-r1fix`; reviewers `rev-T7-r1`, `rev-T7-r2` | 2 | PASS r2 (reviews/T7-r2.md); merged. `sendBlob` throws until wired to T4 (BlobSinkWiring.cpp, 3 steps); at wiring also: guard empty `abort` in `~ReplyChannels`, use `Request::connection` in the reconnect test, size check before opening channels (r2 nits). Old NitroDebugger placeholder → T5 |
