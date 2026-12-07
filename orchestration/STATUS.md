@@ -20,14 +20,14 @@ Wave 2: T1, T2, T3 merged (wire + ABI frozen). Wave 2 done: T1–T4, T7, T8 merg
 | T7 | done | main | `wave2-T7-r0`, fixer `wave2-T7-r1fix`; reviewers `rev-T7-r1`, `rev-T7-r2` | 2 | PASS r2 (reviews/T7-r2.md); merged. `sendBlob` throws until wired to T4 (BlobSinkWiring.cpp, 3 steps); at wiring also: guard empty `abort` in `~ReplyChannels`, use `Request::connection` in the reconnect test, size check before opening channels (r2 nits). Old NitroDebugger placeholder → T5 |
 | T8 | done | main | `wave2-T8-r0`, fixer `wave2-T8-r1fix`; reviewers `rev-T8-r1`, `rev-T8-r2` | 2 | PASS r2 (reviews/T8-r2.md); orchestrator fixed late disable on a moved key; merged |
 | T9 | deferred (user, 2026-12-07) | | | | |
-| T10a | merged | task/T10a-sample | `wave3-T10a-r0`; reviewer `rev-T10a-r1` | 1 | review r1 PASS; minor fixed at merge (Android initializer skips unless debuggable); root workspaces gained `apps/*/Modules/*`; device check (iOS + Android) by orchestrator after T6 frees the device; for that check, confirm in the hub log that the device asked `Hub.time` |
+| T10a | merged | task/T10a-sample | `wave3-T10a-r0`; reviewer `rev-T10a-r1` | 1 | review r1 PASS; minor fixed at merge; root workspaces gained `apps/*/Modules/*`. **iOS device check passed** (2026-12-07, own simulator, deleted): `tools/check.ts --udid` all ok at first launch, after a JS reload and after a hub restart; one registration log line per process. `Hub.time` from the device is proven by the host `present` test (simulator and hub share the host clock). Android device check after T6 merges |
 | T10 | blocked (T6) | | | | builds on the T10a sample module instead of T9's domains; takes over the hub relay-ordering fix (D-12 follow-up) |
 | T11 | blocked (T8 / T10) | | | | |
 
 ## Machine
 
 - Free disk at last check: about 13 GB on 2026-12-07 (minimum for native builds: 8 GB).
-- Devices in use: orchestrator, T10a device check (iOS, then Android). T6 freed the emulator. Spike simulators deleted; emulators stopped.
+- Devices in use: none. Next: T10a Android check after T6 merges. Disk 8.9 GB free after the iOS check. Spike simulators deleted; emulators stopped.
 - Dev server: not running.
 
 ## Decisions on record
