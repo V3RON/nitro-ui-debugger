@@ -1,5 +1,5 @@
-// The device's heartbeat (SPEC §5.1, §6.2): pings on a fake socket, driven by a fake clock, and how
-// they mix with the acknowledgement pings of §5.4.
+// The device's heartbeat: pings on a fake socket, driven by a fake clock, and how
+// they mix with the acknowledgement pings.
 #include "link_support.hpp"
 
 using namespace test;

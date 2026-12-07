@@ -1,4 +1,5 @@
-// The assertions here are mostly for `tsc`: each message of §5.2, §5.3 and §7.5 has to type-check.
+// The assertions here are mostly for `tsc`: each message of the envelope, the built-in domains and the
+// tool protocol has to type-check.
 import { expect, test } from 'bun:test'
 import type { DeviceInfo, EnableRequest, TypedEvent, TypedRequest, TypedResponse } from '../src'
 import { validateHello, validateMessage } from '../src'

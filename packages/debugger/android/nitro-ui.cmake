@@ -1,11 +1,11 @@
 # Included by the CLI's modules.cmake. Sources come from its glob over cpp/ (*.cpp only, so cpp/apple/
 # stays out); cpp/android/ guards itself.
 
-# Android defines neither DEBUG nor this, so say it (cpp/core/nd_config.h, SPEC §9).
+# Android defines neither DEBUG nor this, so say it (cpp/core/nd_config.h).
 target_compile_definitions(NitroDebugger PRIVATE "$<$<CONFIG:Debug>:NITRO_DEBUGGER_ENABLED=1>")
 
 # The module is a static library inside libNitroUIRuntime.so, and the linker drops object files nothing
-# references: JNI entry points, and code reached only through `dlsym` (SPEC §8.4). Debug only, since
+# references: JNI entry points, and code reached only through `dlsym`. Debug only, since
 # Release defines none of these.
 foreach(symbol
     nitro_debug_api_v1

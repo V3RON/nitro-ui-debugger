@@ -1,4 +1,4 @@
-// An app built without the debugger (SPEC §8.2, §13): the example, with the sample module that binds to it
+// An app built without the debugger: the example, with the sample module that binds to it
 // optionally through the C header, on a simulator and an emulator. It launches, the module finds nothing and
 // says nothing, and the process is alive 10 s later.
 //

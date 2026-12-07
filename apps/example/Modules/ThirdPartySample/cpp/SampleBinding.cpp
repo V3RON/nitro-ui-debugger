@@ -27,7 +27,7 @@
 namespace thirdpartysample {
 namespace {
 
-// SPEC-GAP: §5.3 asks third-party domains for a vendor prefix; the task names this one plainly `Sample`.
+// A real library prefixes its domain with its vendor name. This sample is plainly `Sample`.
 constexpr const char* kDomain = "Sample";
 constexpr std::chrono::milliseconds kLaterDelay{200};
 constexpr std::chrono::milliseconds kTickInterval{1000};

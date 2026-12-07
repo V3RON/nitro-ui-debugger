@@ -14,17 +14,17 @@ namespace nitrodebugger {
 
 inline constexpr int kProtocolVersion = 1;
 inline constexpr int kLinkVersion = 1;
-/** The largest JSON message the core sends or accepts (SPEC §5.1). */
+/** The largest JSON message the core sends or accepts. */
 inline constexpr size_t kMaxMessageBytes = 1024 * 1024;
-/** Above this size the socket is closed with 1009 (SPEC §5.1). */
+/** Above this size the socket is closed with 1009. */
 inline constexpr size_t kMaxFrameBytes = 16 * 1024 * 1024;
-/** How often an open socket that owes no pong is pinged (SPEC §5.1). `HEARTBEAT_INTERVAL_MS` in packages/protocol. */
+/** How often an open socket that owes no pong is pinged. `HEARTBEAT_INTERVAL_MS` in packages/protocol. */
 inline constexpr std::chrono::milliseconds kHeartbeatInterval{2'000};
 /** After this many intervals without a pong the socket is dead. `HEARTBEAT_MAX_MISSED_PONGS`. */
 inline constexpr int kHeartbeatMaxMissedPongs = 3;
 /** The close code for such a socket. `CLOSE_HEARTBEAT_TIMEOUT`. */
 inline constexpr uint16_t kCloseHeartbeatTimeout = 4002;
-/** How long a `call` waits for its reply (SPEC §7.5). */
+/** How long a `call` waits for its reply. */
 inline constexpr std::chrono::milliseconds kCallTimeout{10'000};
 
 enum class ErrorCode { TargetUnavailable, MethodNotFound, InvalidParams, Timeout, Internal };
@@ -41,7 +41,7 @@ struct Error {
 struct Result {
   std::string json = "null";
   std::optional<Error> error;
-  /** Link channel ids the message refers to (SPEC §5.2). */
+  /** Link channel ids the message refers to. */
   std::vector<std::string> channels;
 
   bool ok() const { return !error.has_value(); }

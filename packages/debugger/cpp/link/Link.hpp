@@ -47,7 +47,7 @@ public:
   /** A binary frame from the peer. */
   void receive(const uint8_t* bytes, size_t length);
   void pong(const std::optional<std::string>& payload);
-  /** Leaves a ping in the outbox, unless one is in flight (SPEC §5.1). */
+  /** Leaves a ping in the outbox, unless one is in flight. */
   void heartbeat() { _scheduler.ping(); }
 
   /** A new channel now, or null: closed, 64 open, others waiting, or no numbers left. */

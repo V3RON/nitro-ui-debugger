@@ -76,7 +76,7 @@ for source in SampleJni.cpp SampleBinding.cpp; do
   "${android[@]}" "${warnings[@]}" -I"$module/cpp" -fsyntax-only "$module/cpp/$source"
   echo "$source ok"
 done
-# The linker option must name the JNI function exactly, or Android drops it (SPEC §8.4).
+# The linker option must name the JNI function exactly, or Android drops it.
 "${android[@]}" "${warnings[@]}" -I"$module/cpp" -c "$module/cpp/SampleJni.cpp" -o "$build/jni.o"
 symbol="$(sed -n 's/.*LINKER:--undefined=\([A-Za-z0-9_]*\).*/\1/p' "$module/android/nitro-ui.cmake")"
 nm -g "$build/jni.o" | grep " T $symbol\$" >/dev/null || { echo "nitro-ui.cmake names no function: $symbol"; exit 1; }

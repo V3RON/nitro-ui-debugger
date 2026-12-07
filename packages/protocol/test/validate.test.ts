@@ -117,7 +117,7 @@ const params = {
 const hello = (changes: object = {}) => ({ method: 'Device.hello', params: { ...params, ...changes } })
 
 describe('validateHello', () => {
-  test('accepts the §5.3 schema, with and without labels', () => {
+  test('accepts a full hello, with and without labels', () => {
     const plain = hello({ domains: [] })
     expect(validateHello(plain)).toEqual({ ok: true, value: plain as never })
     const android = hello({ identity: { ...identity, platform: 'android', avdName: 'Pixel_8', simulatorUdid: 'u' } })

@@ -1,4 +1,4 @@
-// `Device.hello`, the first message on every socket (SPEC §5.3).
+// `Device.hello`, the first message on every socket.
 #pragma once
 
 #include <cstdint>
@@ -8,7 +8,7 @@
 
 namespace nitrodebugger {
 
-/** What the platform reports about the device and the app (SPEC §4.2). */
+/** What the platform reports about the device and the app. */
 struct Identity {
   std::string platform; // "ios" or "android"
   std::string appId;

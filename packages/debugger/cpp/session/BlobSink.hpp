@@ -1,6 +1,6 @@
-// Where the bytes of a JS `sendBlob` go: one link channel per blob (SPEC §5.4, D-9).
+// Where the bytes of a JS `sendBlob` go: one link channel per blob of a reply.
 //
-// A device opens channels only in reply to a tool's request (§5.5), so a channel
+// A device opens channels only in reply to a tool's request, so a channel
 // is opened for a request, and written only once every channel of the reply is
 // open and the reply is going out. A channel no reply will name is reset.
 #pragma once

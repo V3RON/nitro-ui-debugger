@@ -1,6 +1,6 @@
 import type { ERROR_CODES } from './constants'
 
-/** The JSON envelope of §5.2. One text frame carries exactly one {@link Message}. */
+/** The JSON envelope. One text frame carries exactly one {@link Message}. */
 
 export type ErrorCode = (typeof ERROR_CODES)[number]
 
@@ -40,7 +40,7 @@ export type EventMessage = Address & {
 
 export type Message = RequestMessage | ResponseMessage | EventMessage
 
-/** Where a payload refers to a channel: an index into the message's `channels` (§5.2). */
+/** Where a payload refers to a channel: an index into the message's `channels`. */
 export type ChannelRef = {
   channel: number
 }

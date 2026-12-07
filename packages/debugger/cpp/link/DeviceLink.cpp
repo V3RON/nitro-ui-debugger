@@ -126,8 +126,8 @@ wire::Link* DeviceLink::find(uint64_t connection) {
 }
 
 std::shared_ptr<Transport> DeviceLink::connected(uint64_t connection, std::shared_ptr<Transport> raw) {
-  // SPEC-GAP: §5.4 does not order a STOP against the message that names its channel. Here it follows
-  // that message, so a send-only channel is never over before the peer could accept it.
+  // A STOP follows the message that names its channel, so a send-only channel is never over before the
+  // peer could accept it.
   const wire::Link::Options options{true, raw->pingCarriesPayload(), true};
   std::lock_guard lock(_mutex);
   _connections[connection] = Connection{raw, wire::Link::create(_env, options), _env.now(), std::nullopt};
@@ -187,8 +187,8 @@ std::shared_ptr<Channel> DeviceLink::openChannel(uint64_t connection) {
   std::lock_guard lock(_mutex);
   wire::Link* link = find(connection);
   if (link == nullptr) return nullptr;
-  // SPEC-GAP: §5.5 has a 65th openChannel wait. A reply names its channel when it is made, and
-  // OPEN must go out before it, so here there is no channel instead: the caller fails the request.
+  // A 65th channel does not wait for a free slot. A reply names its channel when it is made, and OPEN
+  // must go out before it, so there is no channel instead: the caller fails the request.
   auto stream = link->tryOpen();
   scheduleLocked();
   if (!stream) return nullptr;

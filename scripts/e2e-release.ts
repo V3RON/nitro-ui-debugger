@@ -1,4 +1,4 @@
-// The Release gate (SPEC §9) on a simulator and an emulator: nothing of the debugger in the native code or in
+// The Release check on a simulator and an emulator: nothing of the debugger in the native code or in
 // the JS, and a Release app that connects to nothing while a hub's port listens.
 //
 //   bun scripts/e2e-release.ts [--ios | --android] [--skip-build] [--no-controls] [--avd Pixel_8]

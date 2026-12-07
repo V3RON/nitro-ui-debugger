@@ -48,13 +48,13 @@ export class Peer {
     return this.role
   }
 
-  /** For the hub's own messages. Forwarded ones go through {@link sendText}, never through here (§7.4). */
+  /** For the hub's own messages. Forwarded ones go through {@link sendText}, never through here. */
   send(message: object, priority: 'normal' | 'reserved' = 'normal'): boolean {
     return this.sendText(JSON.stringify(message), priority)
   }
 
   /**
-   * Text has no flow control (§5.5), so the hub counts what the peer has not acknowledged and drops past
+   * Text has no flow control, so the hub counts what the peer has not acknowledged and drops past
    * the bound. `reserved` messages may use the room above it. Returns false when the message was dropped.
    */
   sendText(text: string, priority: 'normal' | 'reserved' = 'normal'): boolean {

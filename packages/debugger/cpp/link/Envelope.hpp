@@ -1,4 +1,4 @@
-// The binary envelope (SPEC §5.4), byte for byte packages/link/src/link/envelope.ts.
+// The binary envelope, byte for byte packages/link/src/link/envelope.ts.
 // Wire format: [type u8][channel number u32 big-endian][payload].
 #pragma once
 

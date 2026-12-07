@@ -1,8 +1,8 @@
 // The send queue of one connection: packages/link/src/link/scheduler.ts, plus
 // the acknowledgement accounting of its transport (src/adapters/bun-ws.ts).
 // "Unsent" is bytes handed to the socket minus bytes the peer acknowledged by
-// answering a ping, with one ping in flight at a time (SPEC §5.4). The
-// heartbeat (SPEC §5.1) uses the same ping, and adds none while one is in flight.
+// answering a ping, with one ping in flight at a time. The
+// heartbeat uses the same ping, and adds none while one is in flight.
 #pragma once
 
 #include "Stream.hpp"

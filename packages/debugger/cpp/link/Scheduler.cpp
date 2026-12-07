@@ -119,8 +119,8 @@ bool Scheduler::pong(const std::optional<std::string>& payload) {
   if (_pingCarriesPayload) {
     const auto named = parseCount(payload);
     if (!named || !_outstanding.contains(*named)) {
-      // A peer may answer only the newest of several pings (RFC 6455 §5.5.3). A pong for something
-      // else means our probe's answer may never come: ask again.
+      // A peer may answer only the newest of several pings (RFC 6455, section 5.5.3). A pong for
+      // something else means our probe's answer may never come: ask again.
       _probe.reset();
       probe();
       return false;

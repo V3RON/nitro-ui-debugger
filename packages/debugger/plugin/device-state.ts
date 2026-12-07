@@ -1,4 +1,4 @@
-/** What the hub knows about one connected device's domains and runtimes (§5.3). */
+/** What the hub knows about one connected device's domains and runtimes. */
 
 import { DOMAIN_NAME_PATTERN } from 'nitro-ui-debugger-protocol'
 import type { DeviceInfo, DomainInfo, HelloParams } from 'nitro-ui-debugger-protocol'
@@ -77,8 +77,7 @@ export class DeviceState {
       name: identity.name,
       platform: identity.platform,
       appId: identity.appId,
-      // SPEC-GAP: §7.5 lists a `connected` field. The hub forgets a device when its socket closes, so it is
-      // always true.
+      // The hub forgets a device when its socket closes, so `connected` is always true.
       connected: true,
       model: identity.model,
       osVersion: identity.osVersion,

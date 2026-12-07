@@ -1,4 +1,4 @@
-// Drives the TypeScript link of packages/link through the cases of SPEC §5.4 with a fake clock and
+// Drives the TypeScript link of packages/link through its protocol cases with a fake clock and
 // records, per side, every input and everything the side did in answer. The C++ link replays each
 // side's inputs and must answer the same (test/cpp/link/transcript_test.cpp).
 //

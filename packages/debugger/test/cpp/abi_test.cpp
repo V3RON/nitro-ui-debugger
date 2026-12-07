@@ -1,4 +1,4 @@
-// The contract of SPEC §8.1, through the exported C ABI, one bullet at a time.
+// The contract of the exported C ABI, one rule at a time.
 #include "support.hpp"
 #include "third_party.h"
 

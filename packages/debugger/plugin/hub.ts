@@ -1,5 +1,5 @@
 /**
- * The hub (§7.4): one server for devices (`/device`) and tools (`/tool`). It keeps the device registry,
+ * The hub: one server for devices (`/device`) and tools (`/tool`). It keeps the device registry,
  * routes requests both ways, aggregates `enable`, and relays channels. It reads only the envelope and the
  * `Device`, `Target` and `Hub` domains, never another domain's payload. A forwarded message keeps its
  * original text; only its envelope is edited in place.
@@ -48,7 +48,7 @@ import { rewriteEnvelope, type EnvelopeChanges } from './rewrite'
 
 export interface HubOptions {
   port?: number
-  /** All interfaces by default, like the dev server, so physical devices can connect (§7.3). */
+  /** All interfaces by default, like the dev server, so physical devices can connect. */
   hostname?: string
   logger?: Logger
   clock?: Clock
@@ -59,7 +59,7 @@ export interface HubOptions {
   /** The Bonjour instance name. */
   serviceName?: string
   heartbeatIntervalMs?: number
-  /** JSON a peer may leave unacknowledged before the hub drops messages for it (§5.5). */
+  /** JSON a peer may leave unacknowledged before the hub drops messages for it. */
   maxQueuedJsonBytes?: number
   /** App processes whose key is remembered for their next connection. */
   maxRememberedProcesses?: number
@@ -80,7 +80,7 @@ const MAX_QUEUED_JSON_BYTES = 8 * 1024 * 1024
 const MAX_REMEMBERED_PROCESSES = 256
 const CLOSE_GOING_AWAY = 1001
 const CLOSE_PROTOCOL_ERROR = 1002
-/** Domains whose events are device state or hub traffic: sent to every tool, never dropped (§5.3). */
+/** Domains whose events are device state or hub traffic: sent to every tool, never dropped. */
 const BROADCAST_DOMAINS = new Set(['Device', 'Target', 'Hub'])
 const LOCAL_HOSTS = new Set(['localhost', '127.0.0.1', '[::1]'])
 
@@ -91,7 +91,7 @@ type Subscription = {
 }
 
 /**
- * `/tool` (§7.5) and `/device` (D-11) accept only a missing or localhost `Origin`. Browsers apply no CORS to
+ * `/tool` and `/device` accept only a missing or localhost `Origin`. Browsers apply no CORS to
  * WebSockets, so any open web page could otherwise connect. Native devices send none.
  */
 export function isAllowedOrigin(origin: string | null): boolean {
@@ -193,7 +193,7 @@ class HubServer implements Hub {
       this.#timers.retry = this.#clock.setTimer(RETRY_DELAY_MS, () => this.#listen(false))
       return
     }
-    // Never keep a one-shot process alive (§7.1).
+    // Never keep a one-shot process alive.
     this.#server.unref()
     const listening = this.#server.port as number
     this.#logger.info(`hub listening on port ${listening}`)
@@ -227,7 +227,7 @@ class HubServer implements Hub {
       websocket: {
         ...handlers,
         message: (socket, message) => {
-          // why: Bun's own `maxPayloadLength` closes with 1006, so 1009 is sent here (§5.1). That holds up to
+          // why: Bun's own `maxPayloadLength` closes with 1006, so 1009 is sent here. That holds up to
           // `maxPayloadLength`: above 64 MiB Bun still closes with 1006, after buffering that much.
           const tooBig =
             typeof message === 'string'
@@ -240,9 +240,9 @@ class HubServer implements Hub {
           this.#close(peer, CLOSE_MESSAGE_TOO_BIG, 'message too big')
         },
         maxPayloadLength: 4 * MAX_FRAME_BYTES,
-        // Above the most JSON queued for one peer, plus the link's bulk data (D-7).
+        // Above the most JSON queued for one peer, plus the link's bulk data.
         backpressureLimit: maxQueued + RESERVED_QUEUE_BYTES + MAX_FRAME_BYTES,
-        // The §5.1 heartbeat decides who is dead.
+        // The hub's own heartbeat decides who is dead.
         idleTimeout: 0,
       },
     })
@@ -274,7 +274,7 @@ class HubServer implements Hub {
     link.onClose(() => this.#drop(peer))
   }
 
-  // Heartbeat (§5.1)
+  // Heartbeat
 
   #beatLater(): void {
     this.#timers.heartbeat = this.#clock.setTimer(this.#heartbeatIntervalMs, () => {
@@ -294,7 +294,7 @@ class HubServer implements Hub {
     peer.transport.heartbeat()
   }
 
-  // Disconnects (§7.5)
+  // Disconnects
 
   #close(peer: Peer, code: number, reason: string): void {
     peer.socket.close(code, reason)
@@ -364,7 +364,7 @@ class HubServer implements Hub {
   }
 
   /**
-   * One process has one socket (§5.1), so when one of its two entries goes, the other keeps the lower of the
+   * One process has one socket, so when one of its two entries goes, the other keeps the lower of the
    * two keys, with the subscriptions of both. A `#2` taken next to a half-open socket does not stick.
    */
   #handOver(leftKey: string, heir: DevicePeer): void {
@@ -475,7 +475,7 @@ class HubServer implements Hub {
   }
 
   /**
-   * The text the destination gets. `device` and `target` are between tools and the hub only (§5.2): tools are
+   * The text the destination gets. `device` and `target` are between tools and the hub only: tools are
    * told which device a message comes from, and devices get neither.
    */
   #readdress(from: Peer | undefined, destination: Peer, text: string, changes: EnvelopeChanges = {}): string {
@@ -603,7 +603,7 @@ class HubServer implements Hub {
     this.#devices.set(key, device)
     this.#logger.info(`${device.label} connected: ${appId} on ${platform}`)
 
-    // The device cleared its enables when its last socket dropped (§5.3).
+    // The device cleared its enables when its last socket dropped.
     for (const [domain, subscription] of this.#subscriptions.get(key) ?? []) {
       if (subscription.tools.size > 0) this.#ask(device, `${domain}.enable`)
     }
@@ -628,15 +628,15 @@ class HubServer implements Hub {
     }
   }
 
-  /** The duplicate-key rule (§4.3). Replacing never involves two live apps, so they cannot flap. */
+  /** The duplicate-key rule. Replacing never involves two live apps, so they cannot flap. */
   #assignKey(baseKey: string, processId: string): { key: string; replacedTwin: boolean } {
     const siblings = [...this.#devices.values()].filter((device) => device.session?.baseKey === baseKey)
     const known = this.#processes.get(processId)
     const remembered = known?.key
 
-    // SPEC-GAP: §4.3 covers a different processId. A process has one socket (§5.1), so a new one from the
-    // same process replaces its old one. Only once per heartbeat window: two snapshot copies of one
-    // emulator could share a processId, and would otherwise replace each other forever.
+    // A process has one socket, so a new one from the same process replaces its old one. Only once
+    // per heartbeat window: two snapshot copies of one emulator could share a processId, and would otherwise
+    // replace each other forever.
     const sameProcess = this.#socketsOf(baseKey, processId).sort(
       (a, b) => keyRank(a.session!.key) - keyRank(b.session!.key),
     )[0]
@@ -713,7 +713,7 @@ class HubServer implements Hub {
       }
       return
     }
-    // SPEC-GAP: a channel has one reader, and devices open channels only to answer a request (§5.5). An
+    // A channel has one reader, and devices open channels only to answer a request. An
     // event with channels is relayed to a single recipient, and dropped when there are none or several.
     if (list.length !== 1) {
       if (list.length > 1) this.#logger.warn(`dropped ${message.method}: it has channels and several recipients`)
@@ -801,7 +801,7 @@ class HubServer implements Hub {
         if (typeof name !== 'string' || !DOMAIN_NAME_PATTERN.test(name)) {
           return fail('InvalidParams', 'params.name must be a domain name')
         }
-        // SPEC-GAP: §7.5 doesn't say who wins a name. Reserved names and names another tool holds are refused.
+        // Reserved names and names another tool holds are refused.
         if ((RESERVED_DOMAINS as readonly string[]).includes(name)) {
           return fail('InvalidParams', `${name} is a reserved domain`)
         }
@@ -816,7 +816,7 @@ class HubServer implements Hub {
     }
   }
 
-  // Enable aggregation (§5.3)
+  // Enable aggregation
 
   #enable(
     tool: ToolPeer,

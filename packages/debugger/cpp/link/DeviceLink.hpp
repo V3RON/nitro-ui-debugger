@@ -1,4 +1,4 @@
-// The device's link (SPEC §5.4, §6.5): the LinkLayer of the core, one wire::Link
+// The device's link: the LinkLayer of the core, one wire::Link
 // per socket, keyed by the core's connection id.
 //
 // A platform installs it once, before its first socket opens:
@@ -13,7 +13,7 @@
 // routing thread, so frames keep their order and no lock is held while writing.
 // This class never calls into the Core while holding its lock.
 //
-// Heartbeat (SPEC §5.1, §6.2): a socket here is pinged every
+// Heartbeat: a socket here is pinged every
 // `kHeartbeatInterval`, one ping at a time: none goes out while another is
 // unanswered. A socket that gets no pong for `kHeartbeatMaxMissedPongs`
 // intervals after a ping is closed with `kCloseHeartbeatTimeout`, and its

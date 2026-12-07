@@ -1,4 +1,4 @@
-/** `adb reverse` of the hub port for every Android device, following `adb track-devices` (§7.3). */
+/** `adb reverse` of the hub port for every Android device, following `adb track-devices`. */
 
 import type { Clock, Logger, TimerHandle } from 'nitro-ui-debugger-link'
 

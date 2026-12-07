@@ -1,5 +1,5 @@
 // The device-side core: domain registry, message router, enable tracking and
-// pending calls (SPEC §5, §6, §8.1). Platform independent.
+// pending calls. Platform independent.
 #pragma once
 
 #include "Hello.hpp"
@@ -64,7 +64,7 @@ public:
   /** Calls for an older connection are ignored. */
   void transportClosed(uint64_t connection);
 
-  // ---- Channels (SPEC §5.4, §5.5), for native domains ----
+  // ---- Channels, for native domains ----
   //
   // They need a link (cpp/link, `installDeviceLink`). A device opens channels
   // only in reply to a tool's request, so each of these takes that request: the
@@ -139,7 +139,7 @@ private:
 
 /** `[A-Z][A-Za-z0-9]*` */
 bool isValidDomainName(const std::string& name);
-/** The names of SPEC §5.3, which third parties and JS cannot take. */
+/** The reserved names, which third parties and JS cannot take. */
 bool isReservedDomainName(const std::string& name);
 
 } // namespace nitrodebugger

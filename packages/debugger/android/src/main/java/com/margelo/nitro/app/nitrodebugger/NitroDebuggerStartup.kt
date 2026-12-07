@@ -14,7 +14,7 @@ import java.util.UUID
 internal const val LOG_TAG = "NitroDebugger"
 
 /**
- * How the debugger starts on Android (SPEC §6.1): the first Activity of a debuggable app sets the
+ * How the debugger starts on Android: the first Activity of a debuggable app sets the
  * identity, installs the link and connects to the hub URL saved by an earlier run, before JS.
  */
 object NitroDebuggerStartup : NitroActivityInitializer {
@@ -22,7 +22,7 @@ object NitroDebuggerStartup : NitroActivityInitializer {
   private var started = false
 
   override fun onCreate(activity: NitroActivity) {
-    // Kotlin is not compiled out like the native code, so a Release app stops here (SPEC §9).
+    // Kotlin is not compiled out like the native code, so a Release app stops here.
     if (activity.applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE == 0) return
     // Called for each Activity; the debugger belongs to the process.
     if (started) return
@@ -37,7 +37,7 @@ object NitroDebuggerStartup : NitroActivityInitializer {
 
   private fun start(context: Context) {
     System.loadLibrary("NitroUIRuntime")
-    // Debug only, like everything past the check above (SPEC §9).
+    // Debug only, like everything past the check above.
     val preferences = context.getSharedPreferences("nitro-ui-debugger", Context.MODE_PRIVATE)
     NativeCore.nativeStart(
       context.packageName.utf8(),
@@ -45,17 +45,17 @@ object NitroDebuggerStartup : NitroActivityInitializer {
       deviceName(context).utf8(),
       Build.MODEL.utf8(),
       Build.VERSION.RELEASE.utf8(),
-      // Set by the emulator only; `ro.kernel.qemu.avd_name` is empty on API 36 [S-8].
+      // Set by the emulator only; `ro.kernel.qemu.avd_name` is empty on API 36.
       systemProperty("ro.boot.qemu.avd_name")?.utf8(),
       android.os.Process.myPid(),
     )
-    // Before JS on a cold start (SPEC §6.1). Queued first, so that a URL JS already asked for wins.
+    // Before JS on a cold start. Queued first, so that a URL JS already asked for wins.
     HubSocket.start(preferences)
     NativeCore.nativeListen()
   }
 
-  // SPEC-GAP: §4.2 does not say what to report if `ANDROID_ID` is missing. The hub refuses an empty
-  // `stableId`, so an id of our own stands in, saved so the device key stays the same.
+  // `ANDROID_ID` may be missing. The hub refuses an empty `stableId`, so an id of our own stands in,
+  // saved so the device key stays the same.
   @SuppressLint("HardwareIds")
   private fun stableId(context: Context, preferences: SharedPreferences): String {
     val androidId = Settings.Secure.getString(context.contentResolver, Settings.Secure.ANDROID_ID)
@@ -66,7 +66,7 @@ object NitroDebuggerStartup : NitroActivityInitializer {
     return created
   }
 
-  // SPEC-GAP: §4.2 names no source for `name` on Android. The user's name for the device, else the model.
+  // The `name` the device reports: the user's name for it, else the model.
   private fun deviceName(context: Context): String =
     Settings.Global.getString(context.contentResolver, "device_name")?.takeIf { it.isNotEmpty() } ?: Build.MODEL
 

@@ -301,7 +301,7 @@ expect(last.processId === hello.processId, 'still the same process')
 peer.send(frame(TEXT, JSON.stringify({ id: 3, method: 'Device.state' })))
 expect(JSON.parse((await peer.next(TEXT, 'the last reply')).payload.toString()).id === 3, 'and it answers')
 
-// 7: its ping is never answered (§5.1): the device sends no second one and gives the socket up after 6 s.
+// 7: its ping is never answered: the device sends no second one and gives the socket up after 6 s.
 const silentFrom = Date.now()
 const silent = await peer.closed(10_000)
 const lasted = Date.now() - silentFrom

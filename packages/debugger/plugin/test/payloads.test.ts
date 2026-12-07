@@ -1,4 +1,4 @@
-// The hub never re-serializes a payload (§7.4, D-11): what one side wrote, the other reads byte for byte.
+// The hub never re-serializes a payload: what one side wrote, the other reads byte for byte.
 import { describe, expect, it } from 'bun:test'
 
 import { connectDevice, connectTool, hubFixture, type Client } from './harness'

@@ -19,10 +19,10 @@
 #include <utility>
 #include <vector>
 
-/** Debug only, like everything here (SPEC §9). */
+/** Debug only, like everything here. */
 static NSString* const kSavedHubURLKey = @"NitroDebuggerHubURL";
 static const int64_t kRetryDelaySeconds = 2;
-// SPEC-GAP: §6.2 gives no time limit for one attempt. As on Android, it covers resolving, connecting and upgrading.
+// The time limit for one attempt. As on Android, it covers resolving, connecting and upgrading.
 static const int64_t kAttemptSeconds = 5;
 
 /** One task, from `resume` until it is dropped. Only touched on the socket's queue. */
@@ -80,7 +80,7 @@ public:
     }
   }
 
-  // `sendPing(pongReceiveHandler:)` has no payload, so a pong only says the ping arrived (SPEC §5.4).
+  // `sendPing(pongReceiveHandler:)` has no payload, so a pong only says the ping arrived.
   void sendPing(const std::string& /*payload*/) override { [_socket pingOn:_connection]; }
   bool pingCarriesPayload() const override { return false; }
 
@@ -148,7 +148,7 @@ NSURL* webSocketURL(NSString* string) {
     [self log:[NSString stringWithFormat:@"not a WebSocket URL: %@", url]];
     return;
   }
-  // Already open or on its way there. Every reload asks again (SPEC §6.3).
+  // Already open or on its way there. Every reload asks again.
   if ([url isEqualToString:_url] && _current != nil) return;
   [NSUserDefaults.standardUserDefaults setObject:url forKey:kSavedHubURLKey];
   _url = [url copy];
@@ -162,7 +162,7 @@ NSURL* webSocketURL(NSString* string) {
   NitroDebuggerConnection* connection = [NitroDebuggerConnection new];
   connection->_url = _url;
   connection->_task = [_session webSocketTaskWithURL:webSocketURL(_url)];
-  // Anything larger fails the receive, which closes the socket with 1009 (SPEC §5.1).
+  // Anything larger fails the receive, which closes the socket with 1009.
   connection->_task.maximumMessageSize = nitrodebugger::kMaxFrameBytes;
   _current = connection;
   [connection->_task resume];
@@ -189,7 +189,7 @@ NSURL* webSocketURL(NSString* string) {
   if (connection->_connection != 0) _core->transportClosed(connection->_connection);
 }
 
-/** A socket ended on its own: try again in 2 s (SPEC §6.2). */
+/** A socket ended on its own: try again in 2 s. */
 - (void)lost:(NitroDebuggerConnection*)connection
         code:(NSURLSessionWebSocketCloseCode)code
       reason:(NSString*)reason
@@ -257,7 +257,7 @@ NSURL* webSocketURL(NSString* string) {
 }
 
 /**
- * A pong must prove the peer read everything sent before the ping (SPEC §5.4). The task is not documented
+ * A pong must prove the peer read everything sent before the ping. The task is not documented
  * to keep a ping behind messages still being written, so a ping waits for them here.
  */
 - (void)sendDuePings:(NitroDebuggerConnection*)connection {

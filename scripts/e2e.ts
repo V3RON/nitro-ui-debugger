@@ -148,7 +148,7 @@ async function checkSample(target: Target, domain: string): Promise<string> {
   return `${out.split('\n').filter((line) => line.startsWith('ok ')).length} checks of ThirdPartySample/tools/check.ts`
 }
 
-// Assertion 2: a reload keeps the socket, and announces the runtimes in the order of D-8 and D-10.
+// Assertion 2: a reload keeps the socket, and announces the old runtime's end and the new one's start in order.
 
 async function reloadTwice(server: DevServer, targets: Target[]): Promise<void> {
   const before = new Map<Target, State>()
@@ -178,7 +178,7 @@ async function reloadTwice(server: DevServer, targets: Target[]): Promise<void> 
         const [removed, destroyed, created, added] = at as [number, number, number, number]
         const seen = tool.events.slice(from).filter((e) => e.message.device === target.key)
         const order = seen.map((e) => e.message.method).join(', ')
-        // D-10: the new runtime's events may come between the old domain's removal and the old target's end.
+        // The new runtime's events may come between the old domain's removal and the old target's end.
         expect(removed < destroyed, `Target.destroyed came before Device.domainRemoved: ${order}`)
         expect(created < added, `Device.domainAdded came before Target.created: ${order}`)
         expect(removed < added, `the old domain was removed after the new one was added: ${order}`)

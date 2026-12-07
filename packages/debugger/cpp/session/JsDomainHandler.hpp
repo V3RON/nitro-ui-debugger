@@ -1,7 +1,7 @@
 // The `NativeDomainHandler` custom type of DebugSession.nitro.ts. It is Nitro's
 // usual escaping callback plus the dispatcher of its runtime, which
 // `Callback::callAsync` hides: the session makes the hop itself, so that it can
-// surround the synchronous call (`sendBlob`, D-9).
+// surround the synchronous call (for `sendBlob`).
 #pragma once
 
 #include <NitroModules/Callback.hpp>

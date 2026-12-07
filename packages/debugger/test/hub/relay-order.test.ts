@@ -1,4 +1,4 @@
-// The order of what the hub sends a tool about a relayed blob (§5.4, §5.5; D-12, T4-r2): a blob's channel is
+// The order of what the hub sends a tool about a relayed blob: a blob's channel is
 // forgotten if its `STOP` and `END` both arrive before the message that names it, so the pipes that send
 // them must not start until that message is queued.
 import { describe, expect, it } from 'bun:test'
@@ -69,7 +69,7 @@ describe('the order of a relayed blob', () => {
     holder.send({ id: first.id, result: {}, channels: held.map((channel) => channel.id) })
     await until(() => tool.replies.has(1), 'the reply that fills the link')
 
-    // Empty blobs as the device sends them (D-12): OPEN, the reply, then STOP and END.
+    // Empty blobs as the device sends them: OPEN, the reply, then STOP and END.
     const ids = Array.from({ length: BLOBS }, (_, n) => n + 2)
     for (const id of ids) {
       tool.request(id, 'Blob.get', device.key)

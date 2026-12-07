@@ -1,4 +1,4 @@
-// The JS agent (SPEC §6.3). `nitro-ui-debugger/plugin` imports it at the top of the app's entry, in
+// The JS agent. `nitro-ui-debugger/plugin` imports it at the top of the app's entry, in
 // development only, so it runs once in every JS runtime, before the app's own code.
 import { DevBundles } from 'nitro-ui-dev'
 import { DebugSession } from './DebugSession.nitro'
@@ -19,11 +19,11 @@ function attempt(failure: string, step: () => void): void {
 attempt('the debugger did not start', () => {
   // Creating the session is what tells tools that a runtime started.
   getDebugSession()
-  // Without a URL from here, native code still has the one it saved last time (§6.1).
+  // Without a URL from here, native code still has the one it saved last time.
   attempt('could not connect to the hub', () => {
     // The plugin replaces this string literal with the JSON config as it bundles this file.
     const { port } = JSON.parse('__NITRO_UI_DEBUGGER_CONFIG__') as { port: number }
     DebugSession.connect(hubURL(DevBundles.getServerURL(), port))
   })
-  // JS domains of the debugger are registered here. v1 has none until T9 adds them.
+  // JS domains of the debugger are registered here. v1 has none.
 })

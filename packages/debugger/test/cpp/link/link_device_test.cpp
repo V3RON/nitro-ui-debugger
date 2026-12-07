@@ -290,7 +290,7 @@ TEST(a_blob_whose_reply_comes_later_is_still_there_to_accept) {
   CHECK(hub.pure.warnings.empty());
 }
 
-// The hub accepts each blob and neither reads nor ends it: the slot must free anyway (§5.5).
+// The hub accepts each blob and neither reads nor ends it: the slot must free anyway.
 TEST(blob_slots_free_without_the_reader_ending_its_direction) {
   LinkHarness h;
   CHECK(h.core.registerDomain("AcmeShot", 1, [&](const Request& request, Responder respond) {

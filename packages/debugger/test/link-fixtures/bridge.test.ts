@@ -149,7 +149,7 @@ describe("C++ link ↔ TypeScript link over a WebSocket", () => {
 });
 
 // A blob is read by draining it; nobody closes the other direction. The device has 64 channel slots,
-// so blobs past that arrive only if each one frees its slot (§5.5).
+// so blobs past that arrive only if each one frees its slot.
 describe("blobs on one connection", () => {
   /** Asks for `count` blobs of `size` bytes, one after the other, and drains each. */
   async function blobs(hub: Device, method: string, count: number, size: number) {

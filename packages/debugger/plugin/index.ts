@@ -1,6 +1,6 @@
 /**
  * `nitro-ui-debugger/plugin`: starts the hub inside the dev server and injects the JS agent into the
- * app's entry (§7). A no-op in production.
+ * app's entry. A no-op in production.
  */
 
 import { realpathSync } from 'node:fs'
@@ -14,14 +14,14 @@ import { dnsSdAdvertiser } from './bonjour'
 import { startHub, type Hub, type HubOptions } from './hub'
 import { createLogger } from './log'
 
-/** The options listed with the plugin in `app.json` (§7.6). */
+/** The options listed with the plugin in `app.json`. */
 export interface DebuggerPluginOptions {
   port?: number
   enabled?: boolean
   logFile?: string
 }
 
-/** What NitroUI 0.4.0 passes to a plugin factory (§7.1). */
+/** What NitroUI 0.4.0 passes to a plugin factory. */
 export interface PluginContext {
   root: string
   platform: 'ios' | 'android' | undefined
@@ -44,7 +44,7 @@ export interface PluginDependencies {
 export const CONFIG_PLACEHOLDER = '__NITRO_UI_DEBUGGER_CONFIG__'
 
 export interface AgentConfig {
-  /** The hub's port; the host is the dev server's (§6.3). */
+  /** The hub's port; the host is the dev server's. */
   port: number
 }
 
@@ -52,7 +52,7 @@ export const AGENT_PATH = resolve(import.meta.dir, '../src/agent.ts')
 
 const processHub: PluginDependencies['shared'] = {}
 
-/** Only `nitro-ui start`'s server may own the hub: Debug native builds also run in development mode (§7.1). */
+/** Only `nitro-ui start`'s server may own the hub: Debug native builds also run in development mode. */
 export function isDevServer(argv: readonly string[]): boolean {
   return /(^|\/)nitro-ui-bundler\/src\/dev\.ts$/.test(argv[1]?.replaceAll('\\', '/') ?? '')
 }
@@ -98,7 +98,7 @@ export function createDebuggerPlugin(rawOptions?: unknown, dependencies: Partial
     if (context.mode === 'production' || options.enabled === false) return { name: 'nitro-ui-debugger' }
 
     const port = options.port ?? DEFAULT_HUB_PORT
-    // SPEC-GAP: §7.6 doesn't say what a relative `logFile` is relative to. The app's root is used.
+    // A relative `logFile` is relative to the app's root.
     const logger = createLogger({
       logFile: options.logFile === undefined ? undefined : resolve(context.root, options.logFile),
     })
@@ -119,7 +119,7 @@ export function createDebuggerPlugin(rawOptions?: unknown, dependencies: Partial
       options(input) {
         const value = input.input
         const entries = value === undefined ? [] : typeof value === 'string' ? [value] : Object.values(value)
-        // Match the exact module: other packages have entries with the same file name (§7.2).
+        // Match the exact module: other packages have entries with the same file name.
         entryIds = new Set(entries.flatMap((entry) => moduleIds(resolve(input.cwd ?? process.cwd(), entry))))
         return null
       },

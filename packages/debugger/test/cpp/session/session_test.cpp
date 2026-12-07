@@ -368,7 +368,7 @@ TEST(every_request_is_answered_once_while_a_session_ends) {
   }
 }
 
-// ---- sendBlob (D-9) ----
+// ---- sendBlob ----
 
 TEST(send_blob_outside_a_handler_throws) {
   Fixture f;

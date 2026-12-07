@@ -1,4 +1,4 @@
-/** Binary channels through the hub: accept on one link, open on the other, pipe both ways (§5.5). */
+/** Binary channels through the hub: accept on one link, open on the other, pipe both ways. */
 
 import { LinkChannelError, type Clock, type LinkChannel } from 'nitro-ui-debugger-link'
 import type { Peer } from './peer'

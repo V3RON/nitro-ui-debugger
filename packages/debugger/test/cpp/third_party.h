@@ -1,4 +1,4 @@
-/* A third-party module written in C99 that binds optionally (SPEC §8.2). */
+/* A third-party module written in C99 that binds optionally. */
 #ifndef THIRD_PARTY_H
 #define THIRD_PARTY_H
 

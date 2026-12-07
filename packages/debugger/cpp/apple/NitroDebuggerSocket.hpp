@@ -1,4 +1,4 @@
-// The iOS socket (SPEC §5.1, §6.2): one NSURLSessionWebSocketTask at a time, feeding the core, with
+// The iOS socket: one NSURLSessionWebSocketTask at a time, feeding the core, with
 // 2 s reconnects and the saved hub URL.
 #pragma once
 
@@ -18,7 +18,7 @@ NS_ASSUME_NONNULL_BEGIN
 /** The core's connector: saves `url` and keeps a socket to it, replacing one to another URL. */
 - (void)connectToURL:(NSString*)url;
 
-/** Connects to the URL saved by an earlier run, if there is one (SPEC §6.1). */
+/** Connects to the URL saved by an earlier run, if there is one. */
 - (void)connectToSavedURL;
 
 @end

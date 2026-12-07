@@ -1,4 +1,4 @@
-// The Debug-only compile switch (SPEC §9). Every translation unit of the core is
+// The Debug-only compile switch. Every translation unit of the core is
 // wrapped in `#if NITRO_DEBUGGER_ENABLED`, so Release builds contain none of it.
 #ifndef NITRO_DEBUGGER_ND_CONFIG_H
 #define NITRO_DEBUGGER_ND_CONFIG_H

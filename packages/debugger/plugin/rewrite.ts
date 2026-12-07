@@ -1,5 +1,5 @@
 /**
- * Edits the envelope of a message in its own text (§7.4, D-11). Everything that is not edited keeps its exact
+ * Edits the envelope of a message in its own text. Everything that is not edited keeps its exact
  * bytes: payload numbers (64-bit integers, `1e400`, `1.0`, `-0`), key order and formatting. Parsing and
  * re-serializing would change all of those.
  */
@@ -19,7 +19,7 @@ type Member = { key: string; start: number; end: number; valueStart: number; val
 export function rewriteEnvelope(text: string, changes: EnvelopeChanges): string {
   const open = text.indexOf('{')
   const { members, close } = scan(text, open)
-  // SPEC-GAP: §5.2 doesn't cover a repeated member. The hub routes on the last one (`JSON.parse`), but other
+  // A member may be repeated. The hub routes on the last one (`JSON.parse`), but other
   // parsers read the first (yyjson does), so only the last one is forwarded.
   const last = new Map(members.map((member) => [member.key, member]))
   const pending = new Map<string, unknown>(Object.entries(changes))

@@ -1,4 +1,4 @@
-// Channels relayed through the hub (§5.5).
+// Channels relayed through the hub.
 import { describe, expect, it } from 'bun:test'
 import type { LinkChannel } from 'nitro-ui-debugger-link'
 

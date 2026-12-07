@@ -15,15 +15,15 @@ import java.security.MessageDigest
 import java.security.SecureRandom
 import java.util.concurrent.LinkedBlockingQueue
 
-/** A frame above this closes the socket with 1009 (SPEC §5.1; `kMaxFrameBytes` in cpp/core). */
+/** A frame above this closes the socket with 1009 (`kMaxFrameBytes` in cpp/core). */
 private const val MAX_MESSAGE_BYTES = 16 * 1024 * 1024
 private const val MAX_HANDSHAKE_BYTES = 16 * 1024
 private const val CLOSE_DRAIN_MILLIS = 1_000L
 
 /**
  * One RFC 6455 client socket, from dialing until it is gone: no extensions, no subprotocols, `ws://`
- * only (SPEC §5.1). A thread dials and then reads; another writes, so [send] never blocks and
- * frames go out in the order they were queued, pings included (SPEC §5.4).
+ * only. A thread dials and then reads; another writes, so [send] never blocks and
+ * frames go out in the order they were queued, pings included.
  */
 internal class WebSocketConnection(
   val id: Long,
@@ -308,7 +308,7 @@ internal class WebSocketConnection(
     private const val NO_STATUS = 1005
     private const val TOO_BIG = 1009
 
-    // SPEC-GAP: §5.1 defines `ws://` only; iOS also takes `wss://`, this client has no TLS.
+    // The protocol is `ws://` only. iOS also takes `wss://`; this client has no TLS.
     fun accepts(url: String): Boolean = runCatching {
       val uri = URI(url)
       uri.scheme.equals("ws", ignoreCase = true) && !uri.host.isNullOrEmpty()

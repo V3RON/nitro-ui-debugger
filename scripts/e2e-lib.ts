@@ -680,7 +680,7 @@ export async function unzipApk(apk: string): Promise<string> {
 
 /**
  * Native symbols only the debugger has: the C ABI, the core, the link, the transports and the JSON library.
- * `margelo::nitro::app::nitrodebugger` is the HybridObject, which ships in Release and does nothing (§9).
+ * `margelo::nitro::app::nitrodebugger` is the HybridObject, which ships in Release and does nothing.
  */
 export const debuggerSymbols: [what: string, pattern: RegExp][] = [
   ['nitro_debug_api_v1', /\b_?nitro_debug_api_v1\b/],

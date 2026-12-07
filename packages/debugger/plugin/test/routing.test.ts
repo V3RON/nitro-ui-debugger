@@ -1,4 +1,4 @@
-// Tool protocol: ids, timeouts, disconnects, announcements, enables and device requests (§5.3, §7.5).
+// Tool protocol: ids, timeouts, disconnects, announcements, enables and device requests.
 import { describe, expect, it } from 'bun:test'
 
 import { Client, connectDevice, connectTool, FakeClock, helloMessage, hubFixture, listDevices } from './harness'
@@ -122,7 +122,7 @@ describe('domain announcements', () => {
     expect(tool.received('Target.destroyed')).toHaveLength(1)
   })
 
-  // D-10: a dying runtime's removals go out at once, and a newer runtime can register before it is destroyed.
+  // A dying runtime's removals go out at once, and a newer runtime can register before it is destroyed.
   it('keeps a newer runtime\'s domain that arrives before the older runtime is destroyed', async () => {
     const clock = new FakeClock()
     const hub = await hubFixture({ clock })

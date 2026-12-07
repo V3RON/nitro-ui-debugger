@@ -65,7 +65,7 @@ std::optional<std::string> optionalString(const char* value) {
 
 int registerDomain(const char* domain, nd_handler_fn handler, void* user) {
   if (domain == nullptr || handler == nullptr || isReservedDomainName(domain)) return -1;
-  // SPEC-GAP: the v1 signature has no version, so C domains are version 1.
+  // The v1 signature has no version, so C domains are version 1.
   const bool registered = core().registerDomain(domain, 1, [handler, user](const Request& request, Responder respond) {
     handler(user, request.method.c_str(), request.params.c_str(), reply, Replies::get().add(std::move(respond)));
   });

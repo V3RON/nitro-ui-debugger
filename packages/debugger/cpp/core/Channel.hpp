@@ -1,4 +1,4 @@
-// One binary channel of the link (SPEC §5.4), as a native domain sees it. The
+// One binary channel of the link, as a native domain sees it. The
 // link implements it (cpp/link); a handler gets one from Core::openChannel or
 // Core::acceptChannel.
 #pragma once

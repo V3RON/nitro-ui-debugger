@@ -1,4 +1,4 @@
-// One JS runtime's side of the core (SPEC §6.3, §6.4), without a JS engine in it:
+// One JS runtime's side of the core, without a JS engine in it:
 // HybridDebugSession supplies the JSI parts, the host tests fake them.
 #pragma once
 
@@ -31,11 +31,11 @@ struct JsHandler {
  */
 class JsSession {
 public:
-  /** The most channels one side of a link keeps open (SPEC §5.4). */
+  /** The most channels one side of a link keeps open. */
   static constexpr size_t kMaxBlobsPerReply = 64;
 
   JsSession(Core& core, std::shared_ptr<BlobSink> blobs);
-  /** Any thread (SPEC §6.3). Never calls into JS. */
+  /** Any thread. Never calls into JS. */
   ~JsSession();
 
   JsSession(const JsSession&) = delete;

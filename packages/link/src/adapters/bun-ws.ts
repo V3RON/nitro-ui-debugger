@@ -1,4 +1,4 @@
-// `UplinkTransportConnection` over Bun's two WebSocket APIs (SPEC §5.4).
+// `UplinkTransportConnection` over Bun's two WebSocket APIs.
 //
 // `unsentBytes` is bytes sent minus bytes the peer acknowledged. An acknowledgement is a ping whose
 // payload is the running byte count; the peer's WebSocket stack answers with the same payload after
@@ -75,7 +75,7 @@ abstract class AckTransport implements UplinkTransportConnection {
     return subscribeListener(this.#sentListeners, listener);
   }
 
-  /** Every pong the peer sends, acknowledgement or not: proof the peer is alive (§5.1 heartbeat). */
+  /** Every pong the peer sends, acknowledgement or not: proof the peer is alive, for a heartbeat. */
   onPong(listener: () => void): () => void {
     return subscribeListener(this.#pongListeners, listener);
   }
@@ -124,7 +124,7 @@ abstract class AckTransport implements UplinkTransportConnection {
     // keepalive pings, and a peer may send pongs nobody asked for.
     const count = /^\d+$/.test(payload) ? Number(payload) : NaN;
     if (!this.#outstanding.has(count)) {
-      // why: a peer may answer only the newest of several pings (RFC 6455 §5.5.3). A pong for
+      // why: a peer may answer only the newest of several pings (RFC 6455, section 5.5.3). A pong for
       // something newer than our probe means our probe's answer may never come: ask again.
       this.#probe = undefined;
       this.sendProbe();
@@ -173,7 +173,6 @@ export class BunServerTransport extends AckTransport {
 
   protected transmit(data: string | Uint8Array, size: number): boolean {
     if (this.#ws.readyState !== OPEN) return false;
-    // SPEC-GAP: the spec does not say what a transport does when its socket refuses a message.
     // why: 0 on an open socket means Bun threw the message away (over `backpressureLimit`), except
     // for an empty message, which also returns 0. A connection with a hole in it must not go on.
     if (this.#ws.send(data) !== 0 || size === 0) return true;

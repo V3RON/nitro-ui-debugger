@@ -81,8 +81,7 @@ struct JsSession::State {
       if (reply.blobs.empty()) return answer.send(Result::success(std::move(json)));
       answerWithBlobs(request, std::move(json), std::move(reply.blobs), answer);
     } catch (const std::exception& error) {
-      // SPEC-GAP: §6.4 does not say how a JS handler picks an error code. As in the C ABI (C.1), a message
-      // starting with `<Code>: ` picks it; anything else is Internal.
+      // As in the C ABI, a message starting with `<Code>: ` picks the error code; anything else is Internal.
       answer.send(Result::failureFromText(error.what()));
     } catch (...) {
       answer.send(Result::failure(ErrorCode::Internal, "the handler threw"));
@@ -139,7 +138,7 @@ void JsSession::registerDomain(const std::string& name, JsHandler handler) {
     });
     if (!posted) answer->send(runtimeGone());
   };
-  // SPEC-GAP: the JS signature has no version, so JS domains are version 1, as C ABI domains are.
+  // The JS signature has no version, so JS domains are version 1, as C ABI domains are.
   if (!_core.registerJsDomain(_generation, name, 1, std::move(serve))) {
     throw std::runtime_error("cannot register the domain \"" + name + "\": the name is invalid, reserved or already taken");
   }
@@ -180,7 +179,7 @@ std::string coreState(Core& core, std::chrono::milliseconds timeout) {
   core.call("Device.state", std::nullopt, [answer](const Result& result) {
     answer->set_value(result.ok() ? result.json : "null");
   });
-  // SPEC-GAP: `state()` is synchronous and the core answers asynchronously. The wait is bounded, so a
+  // `state()` is synchronous and the core answers asynchronously. The wait is bounded, so a
   // native handler stuck on the routing thread cannot hang the JS thread.
   if (state.wait_for(timeout) != std::future_status::ready) return "null";
   return state.get();

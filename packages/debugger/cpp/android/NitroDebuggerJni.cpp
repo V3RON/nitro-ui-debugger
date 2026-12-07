@@ -1,5 +1,5 @@
 // The Android platform layer: JNI between the Kotlin socket (android/src/main/java) and the core.
-// Nothing references this object file, so android/nitro-ui.cmake forces each entry point (SPEC §8.4).
+// Nothing references this object file, so android/nitro-ui.cmake forces each entry point.
 //
 // Threads: Kotlin calls in from its one socket thread. Calls out to Java are made on the core's
 // routing thread only, which the task wrapper attaches to the JVM. The core is also entered from

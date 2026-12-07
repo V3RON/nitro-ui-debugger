@@ -14,7 +14,7 @@ import type { EventMessage, RequestMessage, ResponseMessage } from './messages'
 
 export type Validation<T> = { ok: true; value: T } | { ok: false; errors: string[] }
 
-/** A failed envelope check carries the message's `id` when it had a usable one, so the caller can reply or fail the pending request (§5.2, §7.5). */
+/** A failed envelope check carries the message's `id` when it had a usable one, so the caller can reply or fail the pending request. */
 export type MessageValidation = { ok: true; value: ClassifiedMessage } | { ok: false; errors: string[]; id?: number }
 
 export type ClassifiedMessage =
@@ -27,7 +27,7 @@ export type HelloValidation =
   | {
       ok: false
       errors: string[]
-      /** Set when the versions differ: close with `CLOSE_VERSION_MISMATCH` and log these (§5.3). */
+      /** Set when the versions differ: close with `CLOSE_VERSION_MISMATCH` and log these. */
       versionMismatch?: { protocol: number; link: number | null }
     }
 
@@ -45,7 +45,7 @@ function isMethodName(value: unknown): boolean {
 }
 
 /**
- * Checks the envelope of an already parsed message (§5.2) and says which kind it is.
+ * Checks the envelope of an already parsed message and says which kind it is.
  * `params` and `result` stay unchecked: only their handler decodes them. Unknown fields are allowed.
  */
 export function validateMessage(value: unknown): MessageValidation {
@@ -54,13 +54,13 @@ export function validateMessage(value: unknown): MessageValidation {
   const errors: string[] = []
   const hasId = value.id !== undefined
   const hasMethod = value.method !== undefined
-  // SPEC-GAP: §5.2 says `id: number`. Fractions and unsafe integers are refused: they may not echo back exactly.
+  // `id` is a number, but fractions and unsafe integers are refused: they may not echo back exactly.
   if (!hasId && !hasMethod) errors.push('message needs an id, a method, or both')
   if (hasId && !Number.isSafeInteger(value.id)) errors.push('id must be an integer')
   if (hasMethod && !isMethodName(value.method)) errors.push('method must have the form "Domain.name"')
 
   const kind = !hasMethod ? 'response' : hasId ? 'request' : 'event'
-  // SPEC-GAP: §5.2 lists the fields of each kind but not what to do with another kind's. They are refused.
+  // Each kind has its own fields. Another kind's fields are refused.
   if (kind === 'response') {
     if (value.params !== undefined) errors.push('params is not allowed in a response')
     // `result: null` next to an error counts as absent: some JSON builders always write `result`.
@@ -112,7 +112,7 @@ function exceedsJsonLimit(text: string): boolean {
   return new TextEncoder().encode(text).length > MAX_JSON_MESSAGE_BYTES
 }
 
-/** Parses one text frame: size limit (§5.1), JSON, then {@link validateMessage}. */
+/** Parses one text frame: size limit, JSON, then {@link validateMessage}. */
 export function parseMessage(text: string): MessageValidation {
   if (exceedsJsonLimit(text)) {
     return { ok: false, errors: [`message is larger than ${MAX_JSON_MESSAGE_BYTES} bytes`] }
@@ -126,7 +126,7 @@ export function parseMessage(text: string): MessageValidation {
   return validateMessage(value)
 }
 
-/** Checks a parsed `Device.hello` message (§5.3). */
+/** Checks a parsed `Device.hello` message. */
 export function validateHello(value: unknown): HelloValidation {
   if (!isObject(value)) return { ok: false, errors: ['message must be a JSON object'] }
 
@@ -162,7 +162,7 @@ export function validateHello(value: unknown): HelloValidation {
     }
   }
 
-  // SPEC-GAP: §5.3 doesn't say which strings may be empty. The ids may not: an empty one identifies nothing.
+  // The ids may not be empty: an empty one identifies nothing.
   nonEmptyString(params, 'connectionId', 'params')
   nonEmptyString(params, 'processId', 'params')
 

@@ -1,4 +1,4 @@
-// `nitro_debug_api_v1` (SPEC §8.1), the C face of the core.
+// `nitro_debug_api_v1`, the C face of the core.
 #pragma once
 
 #include <NitroDebugger/nitro_debug.h>

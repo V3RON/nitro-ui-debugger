@@ -1,4 +1,4 @@
-/** Payloads of the built-in domains (§5.3) and the tool protocol (§7.5). */
+/** Payloads of the built-in domains and the tool protocol. */
 
 import type { PLATFORMS } from './constants'
 import type { Address, ChannelRef, ResponseMessage } from './messages'
@@ -17,7 +17,7 @@ export type DomainInfo = {
 export type DeviceIdentity = {
   platform: Platform
   appId: string
-  /** Feeds `deviceKey` (§4.3). */
+  /** Feeds `deviceKey`. */
   stableId: string
   name: string
   model: string
@@ -45,7 +45,7 @@ export type HelloMessage = {
   params: HelloParams
 }
 
-// SPEC-GAP: §5.3 names `Device.state` but not its result. It is diagnostic data, so tools get an open object.
+// `Device.state` is diagnostic data, so tools get an open object.
 export type DeviceState = Record<string, unknown>
 
 // Target
@@ -55,10 +55,10 @@ export type TargetDestroyedParams = {
   generation: number
 }
 
-/** Marks a new runtime only; its JS domains follow as `Device.domainAdded` (§5.3). */
+/** Marks a new runtime only; its JS domains follow as `Device.domainAdded`. */
 export type TargetCreatedParams = TargetDestroyedParams
 
-/** `target` and `generation` are set for JS domains and absent for native ones (§5.3). */
+/** `target` and `generation` are set for JS domains and absent for native ones. */
 export type DomainAddedParams = DomainInfo & {
   target?: 'js'
   generation?: number
@@ -75,7 +75,7 @@ export type HubHelloParams = {
   name: string
 }
 
-// SPEC-GAP: §5.3 names `Hub.time` without a result shape; this is milliseconds since the Unix epoch.
+// `Hub.time` is in milliseconds since the Unix epoch.
 export type HubTimeResult = {
   now: number
 }
@@ -84,38 +84,38 @@ export type HubRegisterDomainParams = {
   name: string
 }
 
-// SPEC-GAP: §7.5 lists a `targets` field without its element shape. The hub assembles `domains` from
-// `Device.domainAdded` / `domainRemoved` (§5.3).
+// One runtime in a device's `targets`. The hub assembles `domains` from `Device.domainAdded` /
+// `domainRemoved`.
 export type TargetInfo = TargetCreatedParams & {
   domains: DomainInfo[]
 }
 
 export type DeviceInfo = {
-  /** May carry a `#2`, `#3`… suffix when two live devices share a key (§4.3). */
+  /** May carry a `#2`, `#3`… suffix when two live devices share a key. */
   deviceKey: string
   name: string
   platform: Platform
   appId: string
   connected: boolean
-  /** Labels from `hello` (§4.3); not part of the key. */
+  /** Labels from `hello`; not part of the key. */
   model: string
   osVersion: string
-  /** Simulators only: matches `simctl` (§4.3). */
+  /** Simulators only: matches `simctl`. */
   simulatorUdid?: string
-  /** Android emulators only (§4.3). */
+  /** Android emulators only. */
   avdName?: string
   domains: DomainInfo[]
   targets: TargetInfo[]
 }
 
-// SPEC-GAP: §7.5 doesn't give params for these events. `Hub.deviceAdded` sends a `DeviceInfo`; removal needs only the key.
+// `Hub.deviceAdded` sends a `DeviceInfo`; removal needs only the key.
 export type DeviceRemovedParams = {
   deviceKey: string
 }
 
 // Log
 
-// SPEC-GAP: §5.3 reserves `Log` without a payload. Levels follow `console.*`; the message is preformatted text.
+// Levels follow `console.*`; the message is preformatted text.
 export type LogLevel = 'trace' | 'debug' | 'log' | 'info' | 'warn' | 'error'
 
 export type LogEntryParams = {
@@ -127,7 +127,7 @@ export type LogEntryParams = {
 
 // Screenshot
 
-// SPEC-GAP: §5.3 reserves `Screenshot` without a payload. A PNG of the key window, sent over a channel.
+// A PNG of the key window, sent over a channel.
 export type ScreenshotCaptureResult = {
   image: ChannelRef
   format: 'png'
@@ -139,12 +139,12 @@ export type ScreenshotCaptureResult = {
 
 // Method maps
 
-/** Any domain can be enabled and disabled for one device (§5.3). */
+/** Any domain can be enabled and disabled for one device. */
 export type EnableMethod = `${string}.enable` | `${string}.disable`
 
 export type RequestMap = {
   'Device.state': { params: undefined; result: DeviceState }
-  // SPEC-GAP: §7.5 doesn't say whether `Hub.hello` is a request or an event, so both are typed.
+  // `Hub.hello` may be sent as a request or an event, so both are typed.
   'Hub.hello': { params: HubHelloParams; result: EmptyObject }
   'Hub.time': { params: undefined; result: HubTimeResult }
   'Hub.listDevices': { params: undefined; result: DeviceInfo[] }

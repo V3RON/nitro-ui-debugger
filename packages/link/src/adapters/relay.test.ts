@@ -1,4 +1,4 @@
-// A channel relayed through a middle hop, the way the hub does it (SPEC §5.5):
+// A channel relayed through a middle hop, the way the hub does it:
 // device (dials) → hub (accepts both) ← tool (dials).
 import { describe, expect, it } from "bun:test";
 

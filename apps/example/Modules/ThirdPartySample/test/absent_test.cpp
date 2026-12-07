@@ -92,7 +92,7 @@ int main() {
   api = table();
   api.size = offsetof(nd_api_v1, set_enabled_listener); // one field short
   CHECK(!thirdpartysample::bindSample(&api));
-  api.size = offsetof(nd_api_v1, unregister_domain); // the table the spike had
+  api.size = offsetof(nd_api_v1, unregister_domain); // a table that ends before it
   CHECK(!thirdpartysample::bindSample(&api));
   CHECK(calls == 0);
 

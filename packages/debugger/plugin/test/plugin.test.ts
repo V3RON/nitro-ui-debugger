@@ -1,4 +1,4 @@
-// The plugin: when it runs, who starts the hub, and what it injects (§7.1, §7.2, §7.6).
+// The plugin: when it runs, who starts the hub, and what it injects.
 import { describe, expect, it } from 'bun:test'
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'

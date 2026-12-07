@@ -1,4 +1,4 @@
-// Reading and writing the JSON messages of SPEC §5.2, on top of yyjson.
+// Reading and writing the JSON messages of the protocol, on top of yyjson.
 #pragma once
 
 #include "Types.hpp"

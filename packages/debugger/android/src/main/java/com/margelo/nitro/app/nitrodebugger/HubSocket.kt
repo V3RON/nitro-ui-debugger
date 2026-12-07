@@ -7,13 +7,13 @@ import java.util.concurrent.TimeUnit
 
 private const val SAVED_URL = "hubUrl"
 private const val RETRY_MILLIS = 2_000L
-// SPEC-GAP: §6.2 gives no time limit for one attempt. It covers resolving, connecting and upgrading.
+// The time limit for one attempt. It covers resolving, connecting and upgrading.
 private const val ATTEMPT_MILLIS = 5_000L
 /** How long a closing socket may take to send its close frame and hear the answer. */
 private const val CLOSE_MILLIS = 1_000L
 
 /**
- * The one socket of the process (SPEC §5.1, §6.2): 2 s reconnects and the saved hub URL.
+ * The one socket of the process: 2 s reconnects and the saved hub URL.
  *
  * All state lives on one thread, and so does every call into the core, so no lock is held anywhere
  * near one. [send] only reads [current] and queues, so the core may call it under its own lock.
@@ -81,7 +81,7 @@ internal object HubSocket : WebSocketConnection.Listener {
       Log.w(LOG_TAG, "not a ws:// URL: $target")
       return
     }
-    // Already open or on its way there. Every reload asks again (SPEC §6.3).
+    // Already open or on its way there. Every reload asks again.
     if (target == url && current != null) return
     preferences.edit().putString(SAVED_URL, target).apply()
     url = target
@@ -115,7 +115,7 @@ internal object HubSocket : WebSocketConnection.Listener {
     }
   }
 
-  /** A socket ended on its own: try again in 2 s (SPEC §6.2). */
+  /** A socket ended on its own: try again in 2 s. */
   private fun lost(
     connection: WebSocketConnection,
     why: String,

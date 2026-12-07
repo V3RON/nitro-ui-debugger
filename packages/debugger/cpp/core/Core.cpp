@@ -101,7 +101,7 @@ struct MethodName {
   std::string name;
 };
 
-/** `Domain.name`, with a valid domain name before the first dot (SPEC §5.2). */
+/** `Domain.name`, with a valid domain name before the first dot. */
 std::optional<MethodName> splitMethod(const std::string& method) {
   const size_t dot = method.find('.');
   if (dot == std::string::npos || dot + 1 == method.size()) return std::nullopt;
@@ -119,7 +119,7 @@ bool isEnableMethod(const std::string& name) {
   return name == "enable" || name == "disable";
 }
 
-// ---- Announcements (SPEC §5.3) ----
+// ---- Announcements ----
 
 std::string domainAdded(const std::string& name, const Domain& domain) {
   json::Object params;
@@ -270,7 +270,7 @@ struct Core::Impl : std::enable_shared_from_this<Core::Impl> {
     connectionId.clear();
     // Their ids mean nothing on the next socket, so late replies find no entry.
     std::erase_if(incoming, [closed](const auto& entry) { return entry.second.connection == closed; });
-    // The hub's subscriber counts go with the socket; it enables again after the next hello (SPEC §5.3).
+    // The hub's subscriber counts go with the socket; it enables again after the next hello.
     const std::set<std::string> wasEnabled = std::move(enabled);
     enabled.clear();
     for (const auto& domain : wasEnabled) notifyEnabledLocked(domain, false);
@@ -406,7 +406,7 @@ struct Core::Impl : std::enable_shared_from_this<Core::Impl> {
     }
   }
 
-  // SPEC-GAP: §5.3 names `Device.state` without a shape.
+  // `Device.state` is diagnostic data with no fixed shape.
   Result deviceState() {
     std::lock_guard lock(mutex);
     std::vector<std::string> list;
@@ -430,7 +430,7 @@ struct Core::Impl : std::enable_shared_from_this<Core::Impl> {
                                .str());
   }
 
-  /** Enables are kept by name, registered or not: owners may come later (SPEC §5.3). */
+  /** Enables are kept by name, registered or not: owners may come later. */
   Result setEnabled(const std::string& domain, bool value) {
     std::lock_guard lock(mutex);
     const bool changed = value ? enabled.insert(domain).second : enabled.erase(domain) > 0;
@@ -448,7 +448,7 @@ struct Core::Impl : std::enable_shared_from_this<Core::Impl> {
       incoming.emplace(ticket, Incoming{from, *message.rawId, 0});
     }
     const Responder respond = incomingResponder(ticket);
-    // SPEC-GAP: §5.1 only limits the size. An oversized request is refused instead of left to time out.
+    // An oversized request is refused instead of left to time out.
     if (tooLarge) return respond(Result::failure(ErrorCode::InvalidParams, "the request is larger than 1 MiB"));
     const auto method = splitMethod(*message.method);
     if (!method) return respond(Result::failure(ErrorCode::MethodNotFound, "not a Domain.method: " + *message.method));
@@ -541,9 +541,9 @@ struct Core::Impl : std::enable_shared_from_this<Core::Impl> {
 
   bool emit(int generation, const std::string& domain, const std::string& event,
             const std::optional<std::string>& params, const std::vector<std::string>& channels) {
-    // SPEC-GAP: `Device`, `Target` and `Hub` events change what the hub knows; only the core sends them.
-    // SPEC-GAP: §5.3 "events for domains nobody enabled only if the owner asks to" is read as the owner's
-    // choice (is_enabled); the core filters nothing and the hub drops events without subscribers.
+    // `Device`, `Target` and `Hub` events change what the hub knows; only the core sends them.
+    // Whether to emit for a domain nobody enabled is the owner's choice (is_enabled): the core filters
+    // nothing and the hub drops events without subscribers.
     if (!isValidDomainName(domain) || isCoreDomain(domain) || event.empty()) return false;
     {
       std::lock_guard lock(mutex);
@@ -751,7 +751,7 @@ bool Core::emit(const std::string& domain, const std::string& event, const std::
 }
 
 int Core::subscribe(const std::string& event, EventListener listener) {
-  // SPEC-GAP: subscribers get events from the hub, as in the spike, not those other modules emit here.
+  // Subscribers get events from the hub, not those other modules emit here.
   if (!listener || !splitMethod(event)) return -1;
   std::lock_guard lock(_impl->mutex);
   if (_impl->nextSubscription > INT_MAX) return -1;
@@ -790,7 +790,7 @@ void Core::call(const std::string& method, const std::optional<std::string>& par
 
   std::unique_lock lock(impl.mutex);
   const bool local = impl.domains.contains(name->domain);
-  // SPEC-GAP: enables are counted by the hub, so another module on this device cannot change them.
+  // Enables are counted by the hub, so another module on this device cannot change them.
   if (local && isEnableMethod(name->name)) {
     lock.unlock();
     return impl.complete(std::move(completion),
@@ -836,7 +836,7 @@ void Core::setEnabledListener(const std::string& domain, EnabledListener listene
     if (listener) {
       auto slot = makeSlot(std::move(listener));
       _impl->enabledListeners.emplace(domain, slot);
-      // A late listener is told the current state (SPEC §5.3).
+      // A late listener is told the current state.
       if (_impl->enabled.contains(domain)) _impl->postEnabled(slot, true);
     }
   }

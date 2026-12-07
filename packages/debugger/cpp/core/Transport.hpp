@@ -1,5 +1,5 @@
-// How the core reaches the network. Platforms implement Transport (T5, T6); the
-// binary link (T4) implements LinkLayer. The core itself never opens a socket.
+// How the core reaches the network. Platforms implement Transport; the binary
+// link (cpp/link) implements LinkLayer. The core itself never opens a socket.
 #pragma once
 
 #include "Channel.hpp"
@@ -32,16 +32,16 @@ public:
 
   /**
    * Sends a WebSocket ping. A socket under a link must implement it, since the
-   * link measures what is unsent by the pongs (SPEC §5.4) and tells a dead
-   * socket by their absence (§5.1):
+   * link measures what is unsent by the pongs and tells a dead
+   * socket by their absence:
    * - the ping goes out after every message passed to `sendText` and
    *   `sendBinary` before it, and is never dropped while the socket is open;
    * - every pong is reported with `Core::transportPong`. A missed one can leave
    *   bulk data stopped for the rest of the connection.
    * Like the two above it must not call back into the Core before it returns.
    */
-  // SPEC-GAP: §5.4 does not say what a socket that refuses a ping does. The TypeScript adapter
-  // retries on `drain`; this link has no such signal, so the transport queues the ping itself.
+  // When a socket refuses a ping, the TypeScript adapter retries on `drain`. This link has no such
+  // signal, so the transport queues the ping itself.
   // The default only records that there is no ping, which the link logs as an error.
   virtual void sendPing(const std::string& /*payload*/) { _lacksPing = true; }
   /** True once the default `sendPing` ran: this socket cannot be acknowledged. */

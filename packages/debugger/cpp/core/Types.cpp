@@ -26,7 +26,7 @@ Result Result::failure(ErrorCode code, std::string message) {
 }
 
 Result Result::failureFromText(std::string_view text) {
-  // SPEC-GAP: the C ABI has one error string and no code, so the code is an optional prefix.
+  // The C ABI has one error string and no code, so the code is an optional prefix.
   for (auto code : {ErrorCode::TargetUnavailable, ErrorCode::MethodNotFound, ErrorCode::InvalidParams, ErrorCode::Timeout,
                     ErrorCode::Internal}) {
     const std::string prefix = std::string(errorCodeName(code)) + ": ";

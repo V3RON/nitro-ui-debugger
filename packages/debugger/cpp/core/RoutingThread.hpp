@@ -1,4 +1,4 @@
-// The thread handlers and listeners run on (SPEC §6.5, §8.1).
+// The thread handlers and listeners run on.
 #pragma once
 
 #include <chrono>
