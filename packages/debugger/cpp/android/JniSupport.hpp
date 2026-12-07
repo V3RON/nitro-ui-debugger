@@ -1,4 +1,3 @@
-// What the JNI files share. Include inside their platform guard only.
 #pragma once
 
 #include <jni.h>
@@ -8,7 +7,6 @@
 
 namespace nitrodebugger::jni {
 
-/** This thread's JNIEnv, attaching it until it exits if Java does not know it yet. */
 inline JNIEnv* attachedEnv(JavaVM* vm) {
   JNIEnv* env = nullptr;
   if (vm->GetEnv(reinterpret_cast<void**>(&env), JNI_VERSION_1_6) == JNI_OK) return env;
@@ -23,7 +21,6 @@ inline JNIEnv* attachedEnv(JavaVM* vm) {
 #if defined(__ANDROID__)
   const jint attached = vm->AttachCurrentThread(&env, &arguments);
 #else
-  // The JDK's header, for the host test, types the same argument differently.
   const jint attached = vm->AttachCurrentThread(reinterpret_cast<void**>(&env), &arguments);
 #endif
   if (attached != JNI_OK) return nullptr;
@@ -43,7 +40,6 @@ inline std::string toString(JNIEnv* env, jbyteArray bytes) {
   return out;
 }
 
-/** Null when the JVM is out of memory. */
 inline jbyteArray toByteArray(JNIEnv* env, const void* data, size_t size) {
   jbyteArray array = env->NewByteArray(static_cast<jsize>(size));
   if (array == nullptr) {
@@ -54,4 +50,4 @@ inline jbyteArray toByteArray(JNIEnv* env, const void* data, size_t size) {
   return array;
 }
 
-} // namespace nitrodebugger::jni
+}

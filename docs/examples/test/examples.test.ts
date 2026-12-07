@@ -1,6 +1,3 @@
-// The TypeScript examples against a real hub. The device is a fake on `packages/link`: it runs
-// `app/cart-debug.ts` through the real facade, over a stand-in for the native DebugSession that follows
-// the native rules the example depends on.
 import { describe, expect, it, mock } from 'bun:test'
 import { join } from 'node:path'
 
@@ -22,7 +19,6 @@ import { watchDevices } from '../tool/devices'
 
 type Handler = (method: string, params: string) => string
 
-/** One JS runtime of the fake device. */
 class Runtime {
   readonly handlers = new Map<string, Handler>()
   readonly listeners = new Map<string, (enabled: boolean) => void>()
@@ -35,7 +31,6 @@ mock.module(join(import.meta.dir, '../../../packages/debugger/src/DebugSession.n
   DebugSession: class {
     readonly generation = 1
     registerDomain(name: string, handler: Handler) {
-      // As in the core: a name is taken for the rest of the runtime that registered it.
       if (runtime.handlers.has(name)) throw new Error(`cannot register the domain "${name}"`)
       runtime.handlers.set(name, handler)
     }
@@ -55,7 +50,6 @@ mock.module(join(import.meta.dir, '../../../packages/debugger/src/DebugSession.n
 const cartPath = join(import.meta.dir, '../app/cart-debug.ts')
 const samples = join(import.meta.dir, '../../../apps/example/Modules')
 
-/** Runs the example module as the app would, again if it already ran. */
 async function evaluateCart(): Promise<void> {
   delete require.cache[cartPath]
   await import(cartPath)
@@ -69,7 +63,6 @@ function newRuntime(): void {
   delete globals.__nitroUIDebuggerSession
 }
 
-/** Answers requests the way the device core does, including the frame order of a blob. */
 async function cartDevice(fixture: HubFixture): Promise<Client> {
   const device = await Client.connect(fixture.url('/device'))
   runtime.send = (message) => device.send(message)
@@ -139,7 +132,6 @@ describe('the app and tool examples', () => {
     expect(stderr).toBe('')
     expect(code).toBe(0)
     expect(stdout).toContain('"sku":"MUG-01","title":"Enamel mug","quantity":2')
-    // One event for the enable, one for the new quantity.
     expect(stdout.match(/^changed /gm)).toHaveLength(2)
     expect(stdout).toContain('export MUG-01,3 TEE-07,1')
   }, 30_000)
@@ -148,11 +140,9 @@ describe('the app and tool examples', () => {
     newRuntime()
     await evaluateCart()
     const first = (globalThis as { acmeCartHandler?: Handler }).acmeCartHandler
-    // Same runtime: no second registerDomain, and the newest code answers.
     await evaluateCart()
     expect((globalThis as { acmeCartHandler?: Handler }).acmeCartHandler).not.toBe(first)
     expect(JSON.parse(runtime.handlers.get('AcmeCart')!('AcmeCart.getItems', 'null')).items).toHaveLength(2)
-    // A new runtime registers again.
     newRuntime()
     await evaluateCart()
     expect(runtime.handlers.has('AcmeCart')).toBe(true)
@@ -178,7 +168,6 @@ describe('the app and tool examples', () => {
     const { channels } = await tool.request('AcmeCart.export', undefined, info!.deviceKey)
     expect(new TextDecoder().decode(await readChannel(channels[0]!))).toBe('MUG-01,2\nTEE-07,1')
     const writer = channels[0]!.writable.getWriter()
-    // The device's STOP reaches the tool: the writable errors, and closing it rejects.
     await expect(writer.closed).rejects.toMatchObject({ reason: 'stopped' })
     writer.releaseLock()
     await expect(channels[0]!.writable.close()).rejects.toThrow()
@@ -195,7 +184,6 @@ describe('the app and tool examples', () => {
     const target = (method: string, generation: number) => ({ method, params: { target: 'js', generation } })
     device.send(target('Target.created', 1))
     device.send({ method: 'Device.domainAdded', params: js('AcmeCart', 1) })
-    // A device may send the new runtime's messages before the old one's `Target.destroyed`.
     device.send({ method: 'Device.domainRemoved', params: { name: 'AcmeCart' } })
     device.send(target('Target.created', 2))
     device.send({ method: 'Device.domainAdded', params: js('AcmeCart', 2) })

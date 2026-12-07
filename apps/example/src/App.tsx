@@ -8,7 +8,6 @@ import homeIcon from './assets/icons/home.svg'
 import logo from './assets/logo.svg'
 
 const Tab = createBottomTabNavigator()
-// Android and iOS before 26 have no glass, so buttons get a plain background there.
 const buttonBackground = isLiquidGlassSupported ? undefined : 'rgba(120, 120, 128, 0.16)'
 
 function HomeScreen() {

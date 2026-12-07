@@ -1,5 +1,3 @@
-// The binding in a process that has the debugger: the real core, found through dlsym, with a fake
-// socket to the hub. The sample's own timer runs in real time, the core's clock is the harness's.
 #include "SampleBinding.hpp"
 #include "core/CApi.hpp"
 #include "support.hpp"
@@ -10,7 +8,6 @@ using test::Results;
 
 namespace {
 
-/** One for the whole run and never destroyed: the sample keeps its registration for the process. */
 Harness& harness() {
   static Harness* const instance = [] {
     auto* created = new Harness();
@@ -21,7 +18,6 @@ Harness& harness() {
   return *instance;
 }
 
-/** The first `count` messages sent from here on, waiting for the sample's thread. */
 std::vector<std::string> next(size_t count) {
   std::vector<std::string> messages;
   test::await([&] {
@@ -45,7 +41,6 @@ void request(int id, const std::string& method, const std::string& params = "") 
                     (params.empty() ? "" : R"(,"params":)" + params) + "}");
 }
 
-/** The id of the `Hub.time` call the device just sent. */
 std::string hubCall() {
   const auto message = nitrodebugger::json::parseMessage(harness().only());
   CHECK(message && message->rawId && message->method);
@@ -53,7 +48,7 @@ std::string hubCall() {
   return *message->rawId;
 }
 
-} // namespace
+}
 
 TEST(registers_before_any_socket_and_only_once) {
   Harness& h = harness();
@@ -116,7 +111,6 @@ TEST(ticks_only_while_enabled) {
   CHECK_EQ(h.only(), R"({"id":11,"result":{}})");
   CHECK_EQ(sentDuring(2200ms).size(), 0u);
 
-  // Switching quickly leaves one series of ticks, not several, and the count shows none were sent meanwhile.
   request(12, "Sample.enable");
   request(13, "Sample.disable");
   request(14, "Sample.enable");

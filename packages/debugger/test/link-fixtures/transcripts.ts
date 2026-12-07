@@ -1,10 +1,3 @@
-// Drives the TypeScript link of packages/link through the cases of SPEC §5.4 with a fake clock and
-// records, per side, every input and everything the side did in answer. The C++ link replays each
-// side's inputs and must answer the same (test/cpp/link/transcript_test.cpp).
-//
-// Lines: `scenario <name>`, `<side> <op> <args>`, and under an op `= tx|ev|log <what>`.
-// `w` dialed (odd channel numbers), `g` accepted (even). Both sit on the Bun adapter's
-// acknowledgement transport over a fake socket, so pings and unsent bytes are part of the record.
 import { BunServerTransport } from "../../../link/src/adapters/bun-ws.js";
 import { createLink, type LinkChannel, type LinkConnection } from "../../../link/src/link/index.js";
 import { FakeClock } from "../../../link/src/ports/clock/clock.js";
@@ -21,7 +14,6 @@ function fnv1a(bytes: Uint8Array): string {
   return hash.toString(16);
 }
 
-/** `data <number> <len> <fill>` for a DATA of one repeated byte, else `bin <hex>` */
 function describeFrame(bytes: Uint8Array): string {
   if (bytes[0] === 2 && bytes.length > 5 && bytes.subarray(5).every((b) => b === bytes[5])) {
     const number = new DataView(bytes.buffer, bytes.byteOffset).getUint32(1);
@@ -49,14 +41,12 @@ interface Held {
   reader?: ReadableStreamDefaultReader<Uint8Array>;
 }
 
-/** what a side's socket carried and its peer has not been given */
 type Wire = { kind: "binary"; bytes: Uint8Array } | { kind: "ping"; payload: string };
 
 class Side {
   readonly clock = new FakeClock(1_000_000);
   readonly link: LinkConnection;
   readonly outgoing: Wire[] = [];
-  /** answers of operations, by operation name */
   readonly results = new Map<string, string>();
   readonly #transport: BunServerTransport;
   readonly #channels = new Map<string, Held>();
@@ -152,7 +142,6 @@ class Side {
   write(id: string, op: string, length: number, fill: number) {
     return this.#step(`write ${id} ${op} ${length} ${fill}`, () => this.#write(id, op, length, fill));
   }
-  /** a write and then `count` texts of `size` bytes, before the link gets to send anything */
   burst(id: string, op: string, length: number, count: number, size: number, other = "-") {
     return this.#step(`burst ${id} ${op} ${length} ${count} ${size} ${other}`, () => {
       this.#write(id, op, length, 7);
@@ -232,10 +221,6 @@ class Net {
     this.g = new Side("g", lines);
   }
 
-  /**
-   * Carries what each side sent to the other, in order, until both are quiet. A ping is answered by
-   * the peer's socket once it has read what came before. `holdPongs` loses those answers.
-   */
   async flush(options: { holdPongs?: boolean } = {}): Promise<void> {
     const { w, g } = this;
     while (w.outgoing.length > 0 || g.outgoing.length > 0) {
@@ -251,7 +236,6 @@ class Net {
     }
   }
 
-  /** reads `id` on `side` until its end or an error */
   async drain(side: Side, id: string, prefix: string): Promise<void> {
     for (let i = 0; ; i++) {
       const op = `${prefix}${i}`;
@@ -263,7 +247,6 @@ class Net {
     }
   }
 
-  /** w opens a channel, g accepts it */
   async channel(op = "o"): Promise<string> {
     await this.w.open(op);
     const id = this.w.results.get(op)!;
@@ -393,7 +376,6 @@ const scenarios: Record<string, (net: Net) => Promise<void>> = {
     await g.abort(id);
     await net.flush();
     await w.wait(id, "after");
-    // late traffic for a number this side no longer holds is dropped without a word
     await g.recv(dataFrame(1, 10, 1));
     await w.recv(unhex("050000000100000001"));
   },
@@ -427,7 +409,6 @@ const scenarios: Record<string, (net: Net) => Promise<void>> = {
     await g.accept("w1");
     await w.write("w1", "late", 1, 1);
     await w.wait("w1", "lateWait");
-    // accepted in time: no timer is left
     await w.open("b");
     await net.flush();
     await g.accept("w2");
@@ -481,7 +462,6 @@ const scenarios: Record<string, (net: Net) => Promise<void>> = {
     const id = await net.channel();
     await w.write(id, "most", 4 * MiB - 64 * KiB, 1);
     await net.flush();
-    // one DATA fills the window, and one byte is left waiting for credit
     await w.write(id, "rest", 64 * KiB + 1, 2);
     await w.advance(30_000);
     await net.flush();
@@ -515,7 +495,6 @@ const scenarios: Record<string, (net: Net) => Promise<void>> = {
     await w.pong("999999");
     await w.pong("7");
     await w.unsent();
-    // the answer to an older ping than the one in flight still counts
     await w.pong("7");
     await w.unsent();
     w.outgoing.splice(0);
@@ -544,7 +523,6 @@ const scenarios: Record<string, (net: Net) => Promise<void>> = {
 
   async "peer rule breaks reset only their channel"(net) {
     const { w, g } = net;
-    // forged OPENs and unreadable frames
     await g.recv(unhex("0100"));
     await g.recv(unhex("0700000001"));
     await g.recv(unhex("000000000100"));
@@ -559,7 +537,6 @@ const scenarios: Record<string, (net: Net) => Promise<void>> = {
     await g.recv(dataFrame(1, 64 * KiB + 1, 1));
     await net.flush();
     await g.recv(unhex("010000000163"));
-    // DATA and END after END
     await g.recv(unhex("010000000562"));
     await g.accept("b");
     await g.recv(unhex("0300000005"));
@@ -569,18 +546,15 @@ const scenarios: Record<string, (net: Net) => Promise<void>> = {
     await g.accept("c");
     await g.recv(unhex("0300000007"));
     await g.recv(unhex("0300000007"));
-    // past the window
     await g.recv(unhex("010000000964"));
     await g.accept("d");
     for (let i = 0; i < 64; i++) await g.recv(dataFrame(9, 64 * KiB, 2));
     await g.recv(dataFrame(9, 1, 2));
-    // an unknown reset reason, and a reset that frees an ended number
     await g.recv(unhex("010000000b65"));
     await g.recv(unhex("060000000bff"));
     await g.accept("e");
     await g.recv(unhex("010000000b66"));
     g.outgoing.splice(0);
-    // credit rules on our own channel
     await w.open("a");
     await w.open("b");
     await w.open("c");

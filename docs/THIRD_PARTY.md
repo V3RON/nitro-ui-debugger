@@ -44,14 +44,12 @@ It gets the full method name and the params as JSON text, and returns the result
 
 <!-- snippet: docs/examples/app/cart-debug.ts -->
 ```ts
-// Serves every `AcmeCart.*` request. Takes JSON text, returns JSON text, and is synchronous.
 const handle: DomainHandler = (method, params) => {
   if (method === 'AcmeCart.getItems') return snapshot()
 
   if (method === 'AcmeCart.setQuantity') {
     const { sku, quantity } = (JSON.parse(params) ?? {}) as Partial<CartItem>
     const item = items.find((entry) => entry.sku === sku)
-    // The `InvalidParams: ` prefix picks the error code. Without one it is `Internal`.
     if (item === undefined || typeof quantity !== 'number') {
       throw new Error('InvalidParams: pass a known sku and a quantity')
     }
@@ -67,8 +65,6 @@ A name can be registered once per JS runtime. A reload starts a new runtime, but
 
 <!-- snippet: docs/examples/app/cart-debug.ts -->
 ```ts
-// A hot update can run this module again in the same JS runtime, where a second `registerDomain`
-// throws. Register once, and let the newest copy of the code answer.
 const runtime = globalThis as { acmeCartHandler?: DomainHandler }
 if (runtime.acmeCartHandler === undefined) {
   registerDomain('AcmeCart', (method, params) => runtime.acmeCartHandler!(method, params))
@@ -103,7 +99,6 @@ To know when someone is listening, set the domain's one listener:
 
 <!-- snippet: docs/examples/app/cart-debug.ts -->
 ```ts
-// Runs when the first tool enables `AcmeCart`, and when the last one disables it.
 setEnabledListener('AcmeCart', (enabled) => {
   if (enabled) emit('AcmeCart', 'changed', snapshot())
 })
@@ -118,7 +113,6 @@ Inside a handler, `sendBlob(arrayBuffer)` attaches bytes to the reply and return
   if (method === 'AcmeCart.export') {
     const csv = items.map((item) => `${item.sku},${item.quantity}`).join('\n')
     const bytes = new TextEncoder().encode(csv)
-    // `slice` gives a buffer that holds these bytes and nothing else.
     const channel = sendBlob(bytes.slice().buffer)
     return JSON.stringify({ csv: { channel }, byteLength: bytes.length })
   }
@@ -167,9 +161,7 @@ Register once per process. `registerDomain` returns false in Release, and if the
 <!-- snippet: apps/example/Modules/SampleSwiftKotlin/ios/SampleDomain.swift -->
 ```swift
   private func serve() {
-    // False in Release builds, and if the name is taken.
     guard NitroDebug.registerDomain(domain, handler: handle) else { return }
-    // Runs on the debugger's routing thread: hand over and return.
     NitroDebug.setEnabledListener(domain) { enabled in
       self.queue.async { self.setTicking(enabled) }
     }
@@ -179,9 +171,7 @@ Register once per process. `registerDomain` returns false in Release, and if the
 <!-- snippet: apps/example/Modules/SampleSwiftKotlin/android/src/main/java/com/margelo/nitro/app/sampleswiftkotlin/SampleDomain.kt -->
 ```kotlin
   private fun serve() {
-    // False in Release builds, and if the name is taken.
     if (!NitroDebug.registerDomain(DOMAIN, ::handle)) return
-    // Runs on the debugger's routing thread: hand over and return.
     NitroDebug.setEnabledListener(DOMAIN) { enabled -> worker.execute { setTicking(enabled) } }
   }
 ```
@@ -209,19 +199,16 @@ Your handler gets the full method name, the params as JSON text (`null` when the
 
 <!-- snippet: apps/example/Modules/SampleSwiftKotlin/ios/SampleDomain.swift -->
 ```swift
-  // Runs on the debugger's routing thread, so it must not block.
   @Sendable private func handle(method: String, params: String, reply: NitroDebug.Reply) {
     switch method {
     case "SampleSwiftKotlin.ping":
       reply.success("{\"pong\":true,\"echo\":\(params)}")
     case "SampleSwiftKotlin.later":
-      // A reply can come later, from any thread.
       queue.asyncAfter(deadline: .now() + .milliseconds(200)) {
         reply.success("{\"later\":true,\"echo\":\(params)}")
       }
     case "SampleSwiftKotlin.blob":
       let bytes = Data((0..<256 * 1024).map { UInt8($0 % 251) })
-      // The bytes go out with this reply; the JSON refers to them by the index.
       let channel = reply.sendBlob(bytes)
       reply.success("{\"data\":{\"channel\":\(channel)},\"byteLength\":\(bytes.count)}")
     default:
@@ -232,17 +219,14 @@ Your handler gets the full method name, the params as JSON text (`null` when the
 
 <!-- snippet: apps/example/Modules/SampleSwiftKotlin/android/src/main/java/com/margelo/nitro/app/sampleswiftkotlin/SampleDomain.kt -->
 ```kotlin
-  // Runs on the debugger's routing thread, so it must not block.
   private fun handle(method: String, params: String, reply: NitroDebug.Reply) {
     when (method) {
       "SampleSwiftKotlin.ping" -> reply.success("""{"pong":true,"echo":$params}""")
       "SampleSwiftKotlin.later" -> {
-        // A reply can come later, from any thread.
         worker.schedule({ reply.success("""{"later":true,"echo":$params}""") }, 200, TimeUnit.MILLISECONDS)
       }
       "SampleSwiftKotlin.blob" -> {
         val bytes = ByteArray(256 * 1024) { (it % 251).toByte() }
-        // The bytes go out with this reply; the JSON refers to them by the index.
         val channel = reply.sendBlob(bytes)
         reply.success("""{"data":{"channel":$channel},"byteLength":${bytes.size}}""")
       }
@@ -267,7 +251,7 @@ All of it is on `NitroDebug`, and safe to call from any thread.
 | `reply.sendBlob(bytes)` | Attaches `Data` or a `ByteArray` to this reply and returns its index. |
 
 - **Threads:** handlers and listeners run on the debugger's routing thread. Never block it: every other request on the device waits behind you. On Android that thread has no `Looper`.
-- **Replies:** answer every request once, now or later. The first answer counts. A request you never answer times out.
+- **Replies:** answer every request once, now or later. The first answer counts. A request you never answer times out for the tool but stays in your app's memory, so always answer, with an error if need be.
 - **Errors:** start the message with `InvalidParams: `, `MethodNotFound: `, `TargetUnavailable: ` or `Timeout: ` to pick the code; otherwise it's `Internal`. A handler that throws answers with the error's text.
 - **Bytes:** call `sendBlob` before `success`, and put `{ "channel": <index> }` in your JSON. It copies the bytes and returns -1 beyond 64 blobs or after the reply.
 - **Events:** best effort, and `emit` never fails. An event is dropped while disconnected, if it's over 1 MiB or if `json` isn't JSON.
@@ -295,12 +279,11 @@ const nd_api_v1* findDebuggerApi() {
   constexpr const char* name = "nitro_debug_api_v1";
   void* symbol = dlsym(RTLD_DEFAULT, name);
   if (symbol == nullptr) {
-    // Every module of an app is linked into one image; look in the one this code is in.
     Dl_info info{};
     if (dladdr(reinterpret_cast<const void*>(&findDebuggerApi), &info) != 0 && info.dli_fname != nullptr) {
       if (void* image = dlopen(info.dli_fname, RTLD_NOW | RTLD_NOLOAD)) {
         symbol = dlsym(image, name);
-        dlclose(image); // gives back the reference RTLD_NOLOAD took; the image stays loaded
+        dlclose(image);
       }
     }
   }
@@ -317,7 +300,6 @@ Later versions only add fields at the end. Check `version`, and check that `size
 
 <!-- snippet: apps/example/Modules/ThirdPartySample/cpp/SampleBinding.cpp -->
 ```cpp
-/** Whether the table has every field this module calls. Later versions only append. */
 bool isUsable(const nd_api_v1* api) {
   constexpr size_t needed = offsetof(nd_api_v1, set_enabled_listener) + sizeof(nd_api_v1::set_enabled_listener);
   return api != nullptr && api->version >= 1 && api->size >= needed;
@@ -343,7 +325,7 @@ extern "C" void third_party_sample_bind(void) {
   static std::once_flag once;
   std::call_once(once, [] {
     const nd_api_v1* api = thirdpartysample::findDebuggerApi();
-    if (api == nullptr) return; // an app without the debugger, or a Release build
+    if (api == nullptr) return;
     thirdpartysample::log(thirdpartysample::bindSample(api) ? "registered the Sample domain with the debugger"
                                                             : "the debugger did not accept the Sample domain");
   });
@@ -389,11 +371,9 @@ It runs for every Activity, so bind once. Kotlin ships in Release too, so return
 
 <!-- snippet: apps/example/Modules/ThirdPartySample/android/src/main/java/com/margelo/nitro/app/thirdpartysample/ThirdPartySampleStartup.kt -->
 ```kotlin
-  // Runs for every Activity; the binding is per process.
   override fun onCreate(activity: NitroActivity) {
     if (bound) return
     bound = true
-    // The debugger exists only in debuggable builds; skip the lookup otherwise.
     if ((activity.applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE) == 0) return
     System.loadLibrary("NitroUIRuntime")
     nativeBind()
@@ -406,7 +386,6 @@ Add the JNI entry point:
 
 <!-- snippet: apps/example/Modules/ThirdPartySample/cpp/SampleJni.cpp -->
 ```cpp
-// Kept by android/nitro-ui.cmake, which names this symbol.
 extern "C" JNIEXPORT void JNICALL
 Java_com_margelo_nitro_app_thirdpartysample_ThirdPartySampleStartup_nativeBind(JNIEnv*, jclass) {
   third_party_sample_bind();
@@ -501,7 +480,6 @@ C domains are version 1.
 
 <!-- snippet: docs/examples/third-party/cpp/AcmeStorageDebugging.cpp -->
 ```cpp
-// Runs on the debugger's routing thread: copy what you need, hand over, return.
 void Debugging::handle(void* user, const char* method, const char*, nd_reply_fn reply, void* replyContext) {
   auto* self = static_cast<Debugging*>(user);
   if (std::strcmp(method, "AcmeStorage.keys") != 0) {
@@ -509,7 +487,6 @@ void Debugging::handle(void* user, const char* method, const char*, nd_reply_fn 
     reply(replyContext, nullptr, error.c_str());
     return;
   }
-  // `method` and `params` die when this returns. `reply` and `replyContext` live until you reply.
   self->_worker.post([self, reply, replyContext] {
     try {
       const std::string result = "{\"keys\":" + self->_readKeys() + "}";
@@ -529,7 +506,6 @@ Subscribe by the event's full name:
 
 <!-- snippet: docs/examples/third-party/cpp/AcmeStorageDebugging.cpp -->
 ```cpp
-  // Tools can send events to a device. This one asks for a fresh list.
   self->_subscription = api->subscribe("AcmeStorage.refresh", onRefresh, self.get());
 ```
 
@@ -552,10 +528,8 @@ Most modules register once for the whole process. If yours can be torn down, rem
 
 <!-- snippet: docs/examples/third-party/cpp/AcmeStorageDebugging.cpp -->
 ```cpp
-  // When these return, the callback they removed is not running and will not run again.
   _api->unsubscribe(_subscription);
   _api->unregister_domain(kDomain);
-  // `_worker` goes next. It finishes what is queued, so every request still gets its reply.
 ```
 
 Don't tear down from inside a debugger callback: waiting for your own thread there blocks the routing thread.

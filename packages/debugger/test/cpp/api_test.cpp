@@ -1,4 +1,3 @@
-// cpp/api/NativeApi, behind the Swift and Kotlin APIs: replies, blobs and listeners on the real core.
 #include "api/NativeApi.hpp"
 #include "support.hpp"
 
@@ -117,7 +116,7 @@ TEST(native_blobs_go_on_channels_the_reply_names) {
   const uint64_t reply = f.request(1);
   CHECK_EQ(f.api.addBlob(reply, {1, 2}), 0);
   CHECK_EQ(f.api.addBlob(reply, {3}), 1);
-  CHECK(f.link.channels.empty()); // opened only for a reply that succeeds
+  CHECK(f.link.channels.empty());
   f.api.succeed(reply, "{\"channel\":0}");
   CHECK_EQ(f.h.only(), "{\"id\":1,\"result\":{\"channel\":0},\"channels\":[\"blob-1\",\"blob-2\"]}");
   CHECK(f.link.channels[0]->bytes == (std::vector<uint8_t>{1, 2}));
@@ -157,4 +156,4 @@ TEST(a_native_reply_takes_at_most_64_blobs) {
   CHECK_EQ(f.api.addBlob(reply, {}), -1);
 }
 
-} // namespace
+}

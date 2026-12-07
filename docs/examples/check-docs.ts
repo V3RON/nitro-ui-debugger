@@ -1,9 +1,3 @@
-// Fails if a snippet in the docs differs from its file, or a relative link goes nowhere.
-//
-//   bun docs/examples/check-docs.ts
-//
-// A code block names its file on the line above: `<!-- snippet: path/from/the/repository/root -->`.
-// The block must be a run of whole lines of that file. Only `sh` and `text` blocks need no file.
 import { existsSync, readFileSync } from 'node:fs'
 import { dirname, join, relative, resolve } from 'node:path'
 
@@ -51,7 +45,6 @@ export function snippetProblems(markdown: string, read: (path: string) => string
   })
 }
 
-/** GitHub's anchor for a heading. */
 const slug = (heading: string) =>
   heading
     .toLowerCase()
@@ -62,7 +55,6 @@ const withoutCode = (markdown: string) => markdown.replace(/^ *```[\s\S]*?^ *```
 
 export function links(markdown: string): string[] {
   const prose = withoutCode(markdown).replace(/`[^`\n]*`/g, 'code')
-  // `[text](target)`, and the `[label]: target` lines of reference links.
   return [...prose.matchAll(/\]\(([^)\s]+)\)|^\[[^\]]+\]: +(\S+)/gm)].map((match) => (match[1] ?? match[2])!)
 }
 

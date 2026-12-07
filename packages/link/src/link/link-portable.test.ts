@@ -35,9 +35,6 @@ describe("link: nothing in it needs Node", () => {
     vi.unstubAllGlobals();
   });
 
-  // Skipped under `bun test`: Bun 1.3.14's Buffer.byteLength counts a lone surrogate as 2 bytes,
-  // where Node and TextEncoder count 3 (SPEC §5.4). utf8Length is right; the reference is not. The
-  // next test checks the same samples against TextEncoder.
   it.skip("utf8Length counts every string the way Buffer.byteLength does, unpaired surrogates included", () => {
 
     for (const sample of samples) expect(utf8Length(sample)).toBe(Buffer.byteLength(sample));

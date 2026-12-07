@@ -1,16 +1,12 @@
-/** Binary channels through the hub: accept on one link, open on the other, pipe both ways (§5.5). */
-
 import { LinkChannelError, type Clock, type LinkChannel } from 'nitro-ui-debugger-link'
 import type { Peer } from './peer'
 
-/** How long a message may wait for one of the 64 channel slots on its destination link. */
 export const CHANNEL_OPEN_TIMEOUT_MS = 20_000
 
 type Leg = { peer: Peer; channel: LinkChannel }
 type Pair = readonly [Leg, Leg]
 
 export class Relay {
-  /** The hub's own (link, channel) <-> (link, channel) map: numbers and ids are unique per link only. */
   readonly #pairs = new Set<Pair>()
 
   constructor(readonly clock: Clock) {}
@@ -19,10 +15,6 @@ export class Relay {
     return this.#pairs.size
   }
 
-  /**
-   * Accepts the channels a message names. Call it from the message's own handler: their `OPEN`s are
-   * already there. Undefined if one is unknown, in which case the others are aborted.
-   */
   accept(source: Peer, ids: readonly string[]): LinkChannel[] | undefined {
     const channels: LinkChannel[] = []
     for (const id of ids) {
@@ -38,21 +30,15 @@ export class Relay {
     return channels
   }
 
-  /** Frees channels of a message that goes nowhere, so the sender learns now instead of in 30 s. */
   discard(source: Peer, ids: readonly string[] | undefined): void {
     for (const id of ids ?? []) {
       try {
         source.link.acceptChannel(id).abort()
       } catch {
-        // never opened, or already ended
       }
     }
   }
 
-  /**
-   * Opens the matching channels on `destination`. Returns their ids, in order, and what to do with these
-   * channels once the message naming them is queued (`start`) or could not be sent after all (`abort`).
-   */
   async connect(
     source: Peer,
     inbound: readonly LinkChannel[],
@@ -82,8 +68,6 @@ export class Relay {
     })
     return {
       ids: opened.map((channel) => channel.id),
-      // why: a source that already stopped or ended its channel makes a pipe send STOP and END at once, and a
-      // peer that gets both before the message naming the channel forgets it before it can accept it.
       start: () => {
         for (const pair of pairs) this.#pipe(pair)
       },
@@ -93,7 +77,6 @@ export class Relay {
     }
   }
 
-  /** Aborts the other leg of every relayed channel of a peer that left. */
   abortFor(peer: Peer): void {
     for (const pair of this.#pairs) {
       const [a, b] = pair
@@ -109,7 +92,6 @@ export class Relay {
   #pipe(pair: Pair): void {
     const [a, b] = pair
     const failed = (error: unknown) => {
-      // `stopped` means a reader cancelled its direction; the other direction goes on.
       if (error instanceof LinkChannelError && error.reason === 'stopped') return
       a.channel.abort()
       b.channel.abort()

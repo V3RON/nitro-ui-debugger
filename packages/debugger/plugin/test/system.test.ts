@@ -1,4 +1,3 @@
-// adb and Bonjour, against fake runners and fake executables. No devices.
 import { describe, expect, it } from 'bun:test'
 import { chmodSync, mkdtempSync, readFileSync, rmSync, writeFileSync, existsSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -45,7 +44,6 @@ function fakeAdb(): FakeAdb {
   return adb
 }
 
-/** An executable shell script that stands in for a command. */
 function script(body: string): { path: string; directory: string } {
   const directory = mkdtempSync(join(tmpdir(), 'ndbg-'))
   cleanup(() => rmSync(directory, { recursive: true, force: true }))
@@ -73,7 +71,6 @@ describe('adb reverse', () => {
     expect(adb.reverses()).not.toContain(reverse('ffff'))
     expect(hub.logger.matching(/adb reverse tcp:\d+ for emulator-5554/)).toHaveLength(1)
 
-    // The tracker dies (an adb server restart): it is followed again.
     adb.exit()
     clock.advance(5_000)
     expect(adb.tracks).toBe(2)

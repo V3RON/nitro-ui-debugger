@@ -63,7 +63,6 @@ export function parseResetReason(payload: Uint8Array): ResetReason | undefined {
   return undefined;
 }
 
-// why: counted the way Buffer.byteLength counts, so the link needs no Buffer (a browser has none).
 export function utf8Length(text: string): number {
   let bytes = 0;
   for (let at = 0; at < text.length; at += 1) {

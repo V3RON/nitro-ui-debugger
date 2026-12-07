@@ -1,6 +1,3 @@
-// The order of what the hub sends a tool about a relayed blob (§5.4, §5.5; D-12, T4-r2): a blob's channel is
-// forgotten if its `STOP` and `END` both arrive before the message that names it, so the pipes that send
-// them must not start until that message is queued.
 import { describe, expect, it } from 'bun:test'
 import { createLink, ENVELOPE, parseEnvelope, SystemClock, type LinkChannel } from 'nitro-ui-debugger-link'
 import { BunClientTransport } from 'nitro-ui-debugger-link/bun'
@@ -12,13 +9,11 @@ const BLOBS = 5
 
 type Frame = { kind: 'json'; message: Json } | { kind: 'binary'; type: number; number: number; id?: string }
 
-/** A tool that records every frame in the order it arrives, and accepts channels as a real one must. */
 async function recordingTool(url: string) {
   const transport = await BunClientTransport.connect(url)
   const frames: Frame[] = []
   const replies = new Map<number, { message: Json; channels: LinkChannel[] }>()
   const failures: string[] = []
-  // Registered before the link's listeners, so each frame is recorded before the link acts on it.
   transport.onData((text) => void frames.push({ kind: 'json', message: JSON.parse(text) as Json }))
   transport.onBinary((bytes) => {
     const { type, number, payload } = parseEnvelope(bytes)!
@@ -61,7 +56,6 @@ describe('the order of a relayed blob', () => {
     const device = await connectDevice(hub, { stableId: 'stable-2' })
     const tool = await recordingTool(hub.url('/tool'))
 
-    // Another device's channels take all 64 slots of the hub's link to the tool.
     tool.request(1, 'Heap.snapshot', holder.key)
     const first = await holder.next((m) => m.method === 'Heap.snapshot')
     const held: LinkChannel[] = []
@@ -69,7 +63,6 @@ describe('the order of a relayed blob', () => {
     holder.send({ id: first.id, result: {}, channels: held.map((channel) => channel.id) })
     await until(() => tool.replies.has(1), 'the reply that fills the link')
 
-    // Empty blobs as the device sends them (D-12): OPEN, the reply, then STOP and END.
     const ids = Array.from({ length: BLOBS }, (_, n) => n + 2)
     for (const id of ids) {
       tool.request(id, 'Blob.get', device.key)
@@ -79,12 +72,10 @@ describe('the order of a relayed blob', () => {
       void channel.readable.cancel()
       void channel.writable.close()
     }
-    // The hub has read all of it, and none can go on yet.
     await device.sync()
     await Bun.sleep(50)
     expect(ids.filter((id) => tool.replies.has(id))).toEqual([])
 
-    // Both directions of one held channel end, which frees its slot. Each blob frees it again.
     void held[0]!.writable.close()
     void tool.replies.get(1)!.channels[0]!.writable.close()
     void drain(held[0]!)

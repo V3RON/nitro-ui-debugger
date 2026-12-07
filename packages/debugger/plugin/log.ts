@@ -3,7 +3,6 @@ import type { Logger } from 'nitro-ui-debugger-link'
 
 const PREFIX = '[nitro-ui-debugger]'
 
-/** Writes to the dev server console, and to `logFile` when set. `debug` goes to the file only. */
 export function createLogger(options: { logFile?: string | undefined } = {}): Logger {
   let logFile = options.logFile
 

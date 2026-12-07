@@ -1,7 +1,3 @@
-// Shim for the copied simlock tests. `bun test` resolves `import ... from "vitest"` to bun:test, so
-// the test files stay as simlock wrote them and this adds the three `vi` helpers they use that
-// bun:test 1.3.14 lacks: waitFor, stubGlobal, unstubAllGlobals. testing.ts imports it, because a
-// bunfig preload is not read when `bun test packages/link` runs from the repo root.
 import { vi } from "bun:test";
 
 const stubbed = new Map<string, PropertyDescriptor | undefined>();

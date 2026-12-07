@@ -1,4 +1,3 @@
-// The Swift half of test/run.sh: the sample's own domain, on the host device.
 import Foundation
 import NitroDebugger
 
@@ -8,8 +7,6 @@ struct ProbeError: Error, CustomStringConvertible {
   var description: String { "the probe threw" }
 }
 
-/// What the sample does not do: a name taken, unregistering, and removing a listener. Each removal
-/// lets go of the closure.
 func checkRemovals() {
   final class Held: Sendable {}
   weak var handler: Held?
@@ -32,7 +29,6 @@ func checkRemovals() {
 }
 
 if CommandLine.arguments.contains("--release") {
-  // A Release build: nothing registers and nothing is enabled.
   precondition(!NitroDebug.registerDomain("Other") { _, _, _ in })
   precondition(!NitroDebug.unregisterDomain("SampleSwiftKotlin"))
   precondition(!NitroDebug.isEnabled("SampleSwiftKotlin"))

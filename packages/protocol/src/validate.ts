@@ -1,5 +1,3 @@
-/** Runtime validators. Bad input is reported in `errors`, never thrown. */
-
 import {
   CHANNEL_ID_PATTERN,
   DOMAIN_NAME_PATTERN,
@@ -14,7 +12,6 @@ import type { EventMessage, RequestMessage, ResponseMessage } from './messages'
 
 export type Validation<T> = { ok: true; value: T } | { ok: false; errors: string[] }
 
-/** A failed envelope check carries the message's `id` when it had a usable one, so the caller can reply or fail the pending request (§5.2, §7.5). */
 export type MessageValidation = { ok: true; value: ClassifiedMessage } | { ok: false; errors: string[]; id?: number }
 
 export type ClassifiedMessage =
@@ -27,7 +24,6 @@ export type HelloValidation =
   | {
       ok: false
       errors: string[]
-      /** Set when the versions differ: close with `CLOSE_VERSION_MISMATCH` and log these (§5.3). */
       versionMismatch?: { protocol: number; link: number | null }
     }
 
@@ -37,33 +33,25 @@ function isObject(value: unknown): value is JsonObject {
   return typeof value === 'object' && value !== null && !Array.isArray(value)
 }
 
-/** `Domain.name`, with a valid domain name before the first dot. */
 function isMethodName(value: unknown): boolean {
   if (typeof value !== 'string') return false
   const dot = value.indexOf('.')
   return dot > 0 && dot < value.length - 1 && DOMAIN_NAME_PATTERN.test(value.slice(0, dot))
 }
 
-/**
- * Checks the envelope of an already parsed message (§5.2) and says which kind it is.
- * `params` and `result` stay unchecked: only their handler decodes them. Unknown fields are allowed.
- */
 export function validateMessage(value: unknown): MessageValidation {
   if (!isObject(value)) return { ok: false, errors: ['message must be a JSON object'] }
 
   const errors: string[] = []
   const hasId = value.id !== undefined
   const hasMethod = value.method !== undefined
-  // SPEC-GAP: §5.2 says `id: number`. Fractions and unsafe integers are refused: they may not echo back exactly.
   if (!hasId && !hasMethod) errors.push('message needs an id, a method, or both')
   if (hasId && !Number.isSafeInteger(value.id)) errors.push('id must be an integer')
   if (hasMethod && !isMethodName(value.method)) errors.push('method must have the form "Domain.name"')
 
   const kind = !hasMethod ? 'response' : hasId ? 'request' : 'event'
-  // SPEC-GAP: §5.2 lists the fields of each kind but not what to do with another kind's. They are refused.
   if (kind === 'response') {
     if (value.params !== undefined) errors.push('params is not allowed in a response')
-    // `result: null` next to an error counts as absent: some JSON builders always write `result`.
     if (value.result !== undefined && value.result !== null && value.error !== undefined) {
       errors.push('a response cannot have both result and error')
     }
@@ -106,13 +94,11 @@ export function validateMessage(value: unknown): MessageValidation {
 }
 
 function exceedsJsonLimit(text: string): boolean {
-  // A UTF-16 code unit is 1 to 3 UTF-8 bytes, so most texts need no encoding.
   if (text.length > MAX_JSON_MESSAGE_BYTES) return true
   if (text.length * 3 <= MAX_JSON_MESSAGE_BYTES) return false
   return new TextEncoder().encode(text).length > MAX_JSON_MESSAGE_BYTES
 }
 
-/** Parses one text frame: size limit (§5.1), JSON, then {@link validateMessage}. */
 export function parseMessage(text: string): MessageValidation {
   if (exceedsJsonLimit(text)) {
     return { ok: false, errors: [`message is larger than ${MAX_JSON_MESSAGE_BYTES} bytes`] }
@@ -126,7 +112,6 @@ export function parseMessage(text: string): MessageValidation {
   return validateMessage(value)
 }
 
-/** Checks a parsed `Device.hello` message (§5.3). */
 export function validateHello(value: unknown): HelloValidation {
   if (!isObject(value)) return { ok: false, errors: ['message must be a JSON object'] }
 
@@ -137,8 +122,6 @@ export function validateHello(value: unknown): HelloValidation {
   const params = value.params
   if (!isObject(params)) return { ok: false, errors: [...errors, 'params must be an object'] }
 
-  // Versions come first: another version may change everything below.
-  // A different protocol is a mismatch whatever `link` holds: a newer protocol may drop or rename it.
   const { protocol, link } = params
   if (typeof protocol !== 'number') {
     errors.push('params.protocol must be a number')
@@ -162,7 +145,6 @@ export function validateHello(value: unknown): HelloValidation {
     }
   }
 
-  // SPEC-GAP: §5.3 doesn't say which strings may be empty. The ids may not: an empty one identifies nothing.
   nonEmptyString(params, 'connectionId', 'params')
   nonEmptyString(params, 'processId', 'params')
 

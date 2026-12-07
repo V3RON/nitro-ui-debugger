@@ -1,4 +1,3 @@
-// A small test runner, a fake transport and a fake clock for the core's host tests.
 #pragma once
 
 #include "core/Core.hpp"
@@ -20,8 +19,6 @@ namespace test {
 
 using namespace nitrodebugger;
 
-// ---- Runner ----
-
 struct Case {
   const char* name;
   void (*run)();
@@ -41,7 +38,6 @@ struct Registration {
   static const ::test::Registration name##_registration{#name, name}; \
   static void name()
 
-// A failed check ends the run: the state of a threaded core is not worth reusing.
 #define CHECK(condition)                                                                       \
   do {                                                                                         \
     if (!(condition)) {                                                                        \
@@ -76,7 +72,6 @@ inline bool contains(const std::string& text, const std::string& part) {
   return text.find(part) != std::string::npos;
 }
 
-/** Waits for another thread, failing instead of hanging. */
 inline void await(const std::function<bool()>& condition) {
   const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(20);
   while (!condition()) {
@@ -84,8 +79,6 @@ inline void await(const std::function<bool()>& condition) {
     std::this_thread::yield();
   }
 }
-
-// ---- Fakes ----
 
 class FakeTransport : public Transport {
 public:
@@ -99,7 +92,6 @@ public:
   }
   void close(uint16_t code, const std::string&) override { _closedWith.store(code); }
 
-  /** Returns what was sent since the last call. */
   std::vector<std::string> take() {
     std::lock_guard lock(_mutex);
     return std::exchange(_texts, {});
@@ -148,7 +140,6 @@ struct Harness {
 
   Harness() : core(Core::Options{clock.function(), [](const std::string&) {}}) { core.setIdentity(identity()); }
 
-  /** Opens a socket and discards the greeting. */
   void connect() {
     open();
     transport->take();
@@ -173,7 +164,6 @@ struct Harness {
     settle();
   }
 
-  /** A text frame from the hub, handled before this returns. */
   void receive(const std::string& text) {
     core.transportText(connection, text);
     settle();
@@ -184,7 +174,6 @@ struct Harness {
     return transport->take();
   }
 
-  /** The one message sent since the last look. */
   std::string only() {
     const auto messages = sent();
     CHECK_EQ(messages, std::vector<std::string>(messages.begin(), messages.begin() + std::min<size_t>(1, messages.size())));
@@ -199,12 +188,10 @@ inline std::string errorOf(const std::string& message) {
   return parsed->error->code;
 }
 
-/** A handler that answers with the params it got. */
 inline Handler echo() {
   return [](const Request& request, Responder respond) { respond(Result::success(request.params)); };
 }
 
-/** Records the results of calls. */
 struct Results {
   std::mutex mutex;
   std::vector<std::string> values;
@@ -219,7 +206,6 @@ struct Results {
     std::lock_guard lock(mutex);
     return std::exchange(values, {});
   }
-  /** The one result since the last look. */
   std::string one() {
     const auto taken = take();
     CHECK_EQ(taken.size(), 1u);
@@ -227,4 +213,4 @@ struct Results {
   }
 };
 
-} // namespace test
+}

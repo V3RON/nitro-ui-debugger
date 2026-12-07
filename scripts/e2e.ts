@@ -1,16 +1,3 @@
-// The whole stack on 2 iOS simulators and 1 Android emulator: the example app, `nitro-ui start` with its hub,
-// and tools talking to it. Prints `ok` or `FAIL` for each assertion, cleans up, exits non-zero on a failure.
-//
-//   bun scripts/e2e.ts [--ios | --android] [--skip-build] [--avd Pixel_8] [--simulators 2] [--soak 10]
-//
-// --skip-build installs the Debug apps the last run built and kept in apps/example/.nitro/e2e.
-// --soak is how long, in seconds, the devices sit idle behind the proxy of section 8 before it freezes.
-//
-// Section 8 replaces the dev server's hub with one of its own on port 9231, behind a proxy on 9230.
-//
-// It creates the simulators Debug-E2E-A and Debug-E2E-B and deletes them at the end, and starts a
-// `-read-only` instance of the AVD and kills it. It never touches another simulator or emulator. Ports
-// 8081 and 9230 must be free.
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, relative } from 'node:path'
@@ -69,23 +56,18 @@ const { values: flags } = parseArgs({
 const ios = flags.ios || !flags.android
 const android = flags.android || !flags.ios
 const soakSeconds = Number(flags.soak)
-/** Where section 8's own hub listens; the proxy in front of it takes the apps' port. */
 const behindProxy = 9231
 
 const deviceCheck = join(repo, 'packages/debugger/test/device/device-check.ts')
 const sampleCheck = join(app, 'Modules/ThirdPartySample/tools/check.ts')
-/** The sample libraries' domains: through the C header, the Swift and Kotlin APIs, and the JS API. */
 const samples = ['Sample', 'SampleSwiftKotlin', 'SampleJs']
 
-/** A device of this run, as the script knows it and, once connected, as the hub names it. */
 type Target = {
   label: string
   matches: (info: DeviceInfo) => boolean
   sampleArgs: string[]
-  /** relaunches the app without a dev server URL, after killing it */
   terminate: () => Promise<unknown>
   coldLaunch: () => Promise<unknown>
-  /** the app's native debugger log */
   nativeLog: DeviceLog
   key: string
 }
@@ -98,7 +80,6 @@ const state = (target: Target) => tool.result('Device.state', undefined, target.
 
 const has = (info: DeviceInfo, domain: string) => info.domains.some(({ name }) => name === domain)
 
-/** Waits until every target is connected with the samples' domains and the app's `DeviceCheck`. */
 async function connected(targets: Target[], timeoutMs = 120_000): Promise<DeviceInfo[]> {
   let seen: DeviceInfo[] = []
   try {
@@ -119,18 +100,15 @@ async function connected(targets: Target[], timeoutMs = 120_000): Promise<Device
   }
 }
 
-/** Runs one of the existing tool checks; its lines are printed indented, and its first failure is returned. */
 async function subprocess(command: string[], env: Record<string, string> = {}): Promise<string> {
   const { code, stdout, stderr } = await sh(command, { env })
   for (const line of `${stdout}${stderr}`.trimEnd().split('\n')) console.log(`    | ${line.slice(0, 220)}`)
-  // Bun prints the throwing source line above the error, so take the `error:` line before anything like it.
   const lines = `${stderr}\n${stdout}`.split('\n')
   const reason = lines.find((line) => line.startsWith('error:')) ?? lines.find((line) => /FAIL|timed out/.test(line))
   expect(code === 0, reason?.trim() ?? `${command.join(' ')} exited ${code}`)
   return stdout
 }
 
-/** `device-check.ts`: the JS round trip, `enable` / `disable`, and blobs. */
 async function checkDeviceCheck(target: Target, sizes: number[], many: number, port = hubPort): Promise<string> {
   const out = await subprocess(['bun', deviceCheck, 'check', ...sizes.map(String)], {
     DEVICE: target.key,
@@ -149,8 +127,6 @@ async function checkSample(target: Target, domain: string): Promise<string> {
   const out = await subprocess(['bun', sampleCheck, '--domain', domain, '--url', url, ...target.sampleArgs])
   return `${out.split('\n').filter((line) => line.startsWith('ok ')).length} checks of ThirdPartySample/tools/check.ts`
 }
-
-// Assertion 2: a reload keeps the socket, and announces the runtimes in the order of D-8 and D-10.
 
 async function reloadTwice(server: DevServer, targets: Target[]): Promise<void> {
   const before = new Map<Target, State>()
@@ -180,7 +156,6 @@ async function reloadTwice(server: DevServer, targets: Target[]): Promise<void> 
         const [removed, destroyed, created, added] = at as [number, number, number, number]
         const seen = tool.events.slice(from).filter((e) => e.message.device === target.key)
         const order = seen.map((e) => e.message.method).join(', ')
-        // D-10: the new runtime's events may come between the old domain's removal and the old target's end.
         expect(removed < destroyed, `Target.destroyed came before Device.domainRemoved: ${order}`)
         expect(created < added, `Device.domainAdded came before Target.created: ${order}`)
         expect(removed < added, `the old domain was removed after the new one was added: ${order}`)
@@ -194,12 +169,9 @@ async function reloadTwice(server: DevServer, targets: Target[]): Promise<void> 
         return `${listed.map(([, name]) => name).join(' → ')}; connectionId ${after.connectionId.slice(0, 8)} kept`
       })
     }
-    // Hot reload clients register after the bundle runs; the next `r` must reach them.
     await Bun.sleep(2000)
   }
 }
-
-// Assertion 5: two tools, two devices, the same request ids.
 
 async function crossTalk(a: Target, b: Target): Promise<void> {
   const nonce = crypto.randomUUID().slice(0, 8)
@@ -210,7 +182,6 @@ async function crossTalk(a: Target, b: Target): Promise<void> {
   ])
   const requests = tools.flatMap((client, t) =>
     Array.from({ length: 40 }, (_, i) => {
-      // Each tool alternates, in opposite phase, so one id is in flight to each device at a time.
       const target = (i + t) % 2 === 0 ? a : b
       const tag = `${nonce}-tool${t}-${i}`
       sent.get(target)!.push(tag)
@@ -245,8 +216,6 @@ async function crossTalk(a: Target, b: Target): Promise<void> {
   for (const client of tools) client.close()
 }
 
-// Assertion 7: a cold start connects with the saved URL, before JS.
-
 async function coldStart(target: Target): Promise<void> {
   await check(`7 cold start of ${target.label} connects before JS`, async () => {
     const before = await state(target)
@@ -257,7 +226,6 @@ async function coldStart(target: Target): Promise<void> {
     from = tool.events.length
     await target.coldLaunch()
     const added = await tool.event((m) => m.method === 'Hub.deviceAdded' && m.device === key, from, 'the device back')
-    // Native code answers at once. A socket that JS opened would already have a runtime: generation 1.
     const early = await state(target)
     expect(early.processId !== before.processId, 'the process did not restart')
     expect(early.generation === 0, `a JS runtime already existed when it connected (generation ${early.generation})`)
@@ -271,7 +239,6 @@ async function coldStart(target: Target): Promise<void> {
     return `new processId, generation 0 on connect, Target.created(1) ${gap} ms later, no dev server URL passed`
   })
 }
-
 
 const cli = (...args: string[]) => sh(['bunx', '--no-install', 'nitro-ui-debugger', ...args], { cwd: app })
 
@@ -355,17 +322,9 @@ async function commandLine(targets: Target[], sims: Target[], emulated: Target[]
   })
 }
 
-// Assertion 8: a network that dies without closing anything. Both sides notice within about 6 s.
-
-/** The device's own line when its heartbeat gives a socket up. */
 const gaveUp = /closed with 4002/
 const clock = (at: number) => new Date(at).toISOString().slice(11, 23)
 const seconds = (ms: number) => `${(ms / 1000).toFixed(2)} s`
-/**
- * Whether a time measured from the freeze, to the device's close line or to `Hub.deviceRemoved`, fits the
- * heartbeat: the side closes 6 s after its first ping the frozen path leaves unanswered, and that ping
- * goes out within 2 s of the freeze. So 6 to 8 s, and 1 s of room for log delivery and a busy Mac (the hub's own 2 s tick often lands at 8 s).
- */
 const inTime = (ms: number) => ms >= 5500 && ms <= 9000
 
 async function silentNetwork(server: DevServer, targets: Target[]): Promise<void> {
@@ -411,8 +370,6 @@ async function silentNetwork(server: DevServer, targets: Target[]): Promise<void
   })
   if (!quiet) return
 
-  // A reply to a request makes a device ping, which restarts its 2 s cycle. Frozen right after the last
-  // one, a device would always take the longest, 8 s; 1 s later it is mid-cycle, about 7 s.
   await Bun.sleep(1000)
   const from = tool.events.length
   const closes = proxy.closes.length
@@ -437,7 +394,6 @@ async function silentNetwork(server: DevServer, targets: Target[]): Promise<void
         const line = await target.nativeLog.line(gaveUp, frozenAt, 'the heartbeat close in the device log')
         expect(inTime(line.at - frozenAt), `the close was logged ${seconds(line.at - frozenAt)} after the freeze`)
         console.log(`    | ${clock(line.at)} ${line.text.slice(0, 200)}`)
-        // The next attempt reaches the frozen proxy, and is given up after 5 s.
         const attempt = await target.nativeLog.line(/cannot reach/, line.at, 'an attempt to time out')
         console.log(`    | ${clock(attempt.at)} ${attempt.text.slice(0, 200)}`)
         const waited = attempt.at - line.at
@@ -484,7 +440,6 @@ await main(async () => {
   const simulators: Simulator[] = []
   const names = ['Debug-E2E-A', 'Debug-E2E-B'].slice(0, Number(flags.simulators))
   if (ios) for (const name of names) simulators.push(await createSimulator(name))
-  // Both builds come before anything boots, while the disk has the most room.
   const iosApp = !ios
     ? ''
     : flags['skip-build']
@@ -505,7 +460,6 @@ await main(async () => {
   if (android) {
     emulator = await Emulator.start(flags.avd)
     await emulator.install(apk)
-    // The hub's port is reversed by the plugin; the dev server's is not.
     await emulator.reverse(devServerPort)
     log(`installed on ${emulator.serial}`)
   }
@@ -552,7 +506,6 @@ await main(async () => {
       })
       .join('; ')
   })
-  // Nothing later means anything without the devices.
   if (!ready) return
 
   const sims = targets.slice(0, simulators.length)

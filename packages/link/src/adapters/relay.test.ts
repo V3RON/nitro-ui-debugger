@@ -1,5 +1,3 @@
-// A channel relayed through a middle hop, the way the hub does it (SPEC §5.5):
-// device (dials) → hub (accepts both) ← tool (dials).
 import { describe, expect, it } from "bun:test";
 
 import { listen } from "../../test/bun-pair.js";
@@ -36,7 +34,6 @@ describe("relay through a hub", () => {
     const pipes: Promise<unknown>[] = [];
     hubDevice.link.onData(async (text) => {
       const message = JSON.parse(text) as { channels: string[] };
-      // synchronous: the OPEN is here before the text that names it
       const inbound = hubDevice.link.acceptChannel(message.channels[0]!);
       const outbound = await hubTool.link.openChannel({ signal: signal() });
       pipes.push(inbound.readable.pipeTo(outbound.writable), outbound.readable.pipeTo(inbound.writable));
@@ -60,7 +57,6 @@ describe("relay through a hub", () => {
     const { id, channel } = await arrived;
     expect(id).not.toBe(sending.id);
 
-    // The tool reads nothing: the device must stop after the tool's window and the hub's.
     const deadline = Date.now() + 10_000;
     while (fromDevice.dataIn < 2 * CHANNEL_WINDOW) {
       if (Date.now() > deadline) throw new Error("the transfer never filled both windows");

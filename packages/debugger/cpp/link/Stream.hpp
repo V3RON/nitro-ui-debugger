@@ -1,5 +1,3 @@
-// One channel's state: packages/link/src/link/channel.ts, with callbacks in
-// place of WHATWG streams.
 #pragma once
 
 #include "../core/Channel.hpp"
@@ -19,7 +17,6 @@ class Link;
 inline constexpr std::chrono::milliseconds kAcceptWait{30'000};
 inline constexpr std::chrono::milliseconds kStallWait{60'000};
 
-/** One DATA or END message on its way to the transport. */
 struct BulkMessage {
   std::vector<uint8_t> bytes;
   size_t payload = 0;
@@ -34,10 +31,7 @@ public:
   const std::string id;
   const bool ownedByUs;
 
-  /** Sends OPEN for our own channel, or starts the accept timer for the peer's. */
   void start();
-
-  // ---- The user's side (see Channel) ----
 
   size_t credit() const;
   void write(std::vector<uint8_t> bytes, Channel::Done done);
@@ -47,11 +41,7 @@ public:
   void read(Channel::ReadDone done);
   void stop();
 
-  // ---- The link's and the scheduler's side ----
-
-  /** True until `named`, on our own channel of a link that holds STOPs for that. */
   bool unnamed() const { return _unnamed; }
-  /** A message that names this channel is queued: a held STOP follows it. */
   void named();
 
   void markAccepted();
@@ -60,7 +50,6 @@ public:
   bool hasNext() const { return !_queue.empty(); }
   std::optional<BulkMessage> takeNext();
   void handed(const BulkMessage& message);
-  /** The peer acknowledged a DATA message. */
   void written();
   void transportMoved() { updateStall(); }
 
@@ -71,9 +60,7 @@ public:
   void onReset(std::optional<ChannelError> reason);
   void closeWith(ChannelError error);
 
-  /** The earlier of the accept and stall timers, if one is running. */
   std::optional<Deadline> deadline() const;
-  /** Fires the timer `deadline` names. */
   void expire();
 
   bool inBulkRing = false;
@@ -150,4 +137,4 @@ private:
   bool _resetReceived = false;
 };
 
-} // namespace nitrodebugger::wire
+}

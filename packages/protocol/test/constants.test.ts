@@ -1,7 +1,7 @@
 import { expect, test } from 'bun:test'
 import * as protocol from '../src'
 
-test('the values the spec fixes (§5.1, §5.3, §7.5, §7.6)', () => {
+test('the protocol constants have their wire values', () => {
   expect(protocol).toMatchObject({
     PROTOCOL_VERSION: 1,
     LINK_VERSION: 1,

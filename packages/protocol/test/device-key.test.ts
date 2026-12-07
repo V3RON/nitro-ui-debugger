@@ -2,15 +2,14 @@ import { describe, expect, test } from 'bun:test'
 import { createHash } from 'node:crypto'
 import { deviceKey } from '../src/device-key'
 
-/** The §4.3 formula, written out here rather than reused from the implementation. */
 function expected(input: string): string {
   return createHash('sha256').update(Buffer.from(input, 'utf8')).digest().subarray(0, 20).toString('hex')
 }
 
 describe('deviceKey', () => {
   test('hard-coded vectors, computed with `shasum -a 256`', () => {
-    expect(deviceKey('ios', 'DA0B0D50-EF73-4E02-859B-056FDB05534E', 'com.example.spikeapp')).toBe(
-      'e16486b7c3323a3f72b3253de7c1bca4d8fec6c7',
+    expect(deviceKey('ios', '11111111-2222-3333-4444-555555555555', 'com.example.app')).toBe(
+      '689f9099bdc9b880c89cad23a2cbde28e11ffed2',
     )
     expect(deviceKey('android', '9774d56d682e549c', 'com.example.app')).toBe('d1b54a611aa30ac1ab21fd9b2e68af6d1a1c5bdc')
   })
