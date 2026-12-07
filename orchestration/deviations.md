@@ -19,3 +19,6 @@ Every native translation unit of the core is wrapped in `#if NITRO_DEBUGGER_ENAB
 
 ## D-6 (T2): payloads the spec left open
 T2 filled the payloads §5.3 and §7.5 don't define (listed in SPEC Appendix C.1). `Log.entry` and `Screenshot.capture` shapes accepted by the user on 2026-12-07, together with the rule that v1 defines no domains besides `Device`, `Target`, `Hub`, `Log` and `Screenshot`. The `Hub.*` shapes fill silences in the tool protocol; flagged to the user, not yet confirmed. `deviceKey` is exported from `nitro-ui-debugger-protocol/device-key`, not the main entry, because it needs `node:crypto` and the main entry must load in the app's JS runtime.
+
+## D-7 (T1): the Bun server transport closes a socket that dropped a message
+Bun's server `send()` silently drops a message over `backpressureLimit`. The transport then terminates the connection, since a link with a hole in its stream can't go on; the peer sees its socket close. T8 must set `backpressureLimit` explicitly, above the most JSON it queues for one peer. The adapter also exposes `onPong` and `heartbeat()` so the hub builds the §5.1 heartbeat on the same socket, and it re-asks an acknowledgement ping when the peer answers a newer ping instead (RFC 6455 lets a peer answer only the newest).
