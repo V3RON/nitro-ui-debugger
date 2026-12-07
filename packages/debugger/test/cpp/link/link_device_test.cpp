@@ -101,6 +101,14 @@ struct LinkHarness {
     settle();
   }
 
+  /** What was sent must be pings; answers them, as the hub's WebSocket would. */
+  void answerPings() {
+    for (const auto& message : sent()) {
+      CHECK(message.kind == Kind::Ping);
+      pong(message.text);
+    }
+  }
+
   bool logged(const std::string& part) {
     std::lock_guard lock(logMutex);
     return std::any_of(logs.begin(), logs.end(), [&](const std::string& line) { return contains(line, part); });
@@ -589,7 +597,7 @@ TEST(the_accept_and_stall_timers_run_on_the_core_s_clock) {
   auto unwanted = hub.pure.link->tryOpen();
   hub.exchange();
   h.advance(29'999ms);
-  CHECK(h.sent().empty());
+  h.answerPings(); // the heartbeat's, and nothing else
   h.advance(1ms);
   hub.exchange();
   CHECK_EQ(toHex(hub.log.back().bytes.data(), hub.log.back().bytes.size()), std::string("060000000203"));

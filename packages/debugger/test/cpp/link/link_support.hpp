@@ -117,13 +117,25 @@ public:
   }
   void sendPing(const std::string& payload) override { add(wire::Outbound{wire::Outbound::Kind::Ping, payload, {}}); }
   bool pingCarriesPayload() const override { return _pingCarriesPayload; }
-  void close(uint16_t code, const std::string&) override { _closedWith.store(code); }
+  void close(uint16_t code, const std::string& reason) override {
+    {
+      std::lock_guard lock(_mutex);
+      _closeReason = reason;
+    }
+    _closes++;
+    _closedWith.store(code);
+  }
 
   std::vector<wire::Outbound> take() {
     std::lock_guard lock(_mutex);
     return std::exchange(_sent, {});
   }
   int closedWith() const { return _closedWith.load(); }
+  int closes() const { return _closes.load(); }
+  std::string closeReason() {
+    std::lock_guard lock(_mutex);
+    return _closeReason;
+  }
 
 private:
   void add(wire::Outbound message) {
@@ -135,6 +147,8 @@ private:
   std::mutex _mutex;
   std::vector<wire::Outbound> _sent;
   std::atomic<int> _closedWith{0};
+  std::string _closeReason;
+  std::atomic<int> _closes{0};
 };
 
 } // namespace test

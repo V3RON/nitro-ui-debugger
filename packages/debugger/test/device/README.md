@@ -1,7 +1,8 @@
 # Device check
 
 Checks the stack by hand on one simulator or emulator: the app, the dev server with its hub, and a tool.
-`bun scripts/e2e.ts` (from the repository root) does all of it, on two simulators and one emulator.
+`bun scripts/e2e.ts` (from the repository root) does all of it, on two simulators and one emulator, and
+freezes the network under them (`--simulators 1 --soak 120` for one simulator and two idle minutes first).
 
 `apps/example` needs no changes: its `app.json` registers the plugin (which logs to
 `.nitro/debugger-hub.log`), and its entry loads the `DeviceCheck` JS domain of `src/debug/fixture.ts` in
@@ -40,7 +41,7 @@ Native log lines: `adb logcat -s NitroDebugger`.
 ### The socket alone
 
 `bun socket-check.ts` is a fake hub on port 9231 that sends fragments, bad frames and close codes, never
-answers one upgrade and drops one connection. With the Debug app installed and no dev server running (so
+answers one upgrade, drops one connection and leaves pings unanswered. With the Debug app installed and no dev server running (so
 no JS replaces the URL), point the saved URL at it and start the app:
 
 ```sh

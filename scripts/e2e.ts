@@ -1,9 +1,12 @@
 // The whole stack on 2 iOS simulators and 1 Android emulator: the example app, `nitro-ui start` with its hub,
 // and tools talking to it. Prints `ok` or `FAIL` for each assertion, cleans up, exits non-zero on a failure.
 //
-//   bun scripts/e2e.ts [--ios | --android] [--skip-build] [--avd Pixel_8]
+//   bun scripts/e2e.ts [--ios | --android] [--skip-build] [--avd Pixel_8] [--simulators 2] [--soak 10]
 //
 // --skip-build installs the Debug apps the last run built and kept in apps/example/.nitro/e2e.
+// --soak is how long, in seconds, the devices sit idle behind the proxy of section 8 before it freezes.
+//
+// Section 8 replaces the dev server's hub with one of its own on port 9231, behind a proxy on 9230.
 //
 // It creates the simulators Debug-E2E-A and Debug-E2E-B and deletes them at the end, and starts a
 // `-read-only` instance of the AVD and kills it. It never touches another simulator or emulator. Ports
@@ -12,6 +15,8 @@ import { rmSync } from 'node:fs'
 import { join, relative } from 'node:path'
 import { parseArgs, isDeepStrictEqual } from 'node:util'
 
+import { startHub } from '../packages/debugger/plugin/hub'
+import { createLogger } from '../packages/debugger/plugin/log'
 import {
   app,
   appId,
@@ -23,6 +28,7 @@ import {
   createSimulator,
   defer,
   devServerPort,
+  DeviceLog,
   DevServer,
   Emulator,
   expect,
@@ -46,6 +52,7 @@ import {
   type Message,
   type Simulator,
 } from './e2e-lib'
+import { FreezeProxy } from './e2e-proxy'
 
 const { values: flags } = parseArgs({
   options: {
@@ -53,10 +60,15 @@ const { values: flags } = parseArgs({
     android: { type: 'boolean', default: false },
     'skip-build': { type: 'boolean', default: false },
     avd: { type: 'string', default: 'Pixel_8' },
+    simulators: { type: 'string', default: '2' },
+    soak: { type: 'string', default: '10' },
   },
 })
 const ios = flags.ios || !flags.android
 const android = flags.android || !flags.ios
+const soakSeconds = Number(flags.soak)
+/** Where section 8's own hub listens; the proxy in front of it takes the apps' port. */
+const behindProxy = 9231
 
 const deviceCheck = join(repo, 'packages/debugger/test/device/device-check.ts')
 const sampleCheck = join(app, 'Modules/ThirdPartySample/tools/check.ts')
@@ -69,6 +81,8 @@ type Target = {
   /** relaunches the app without a dev server URL, after killing it */
   terminate: () => Promise<unknown>
   coldLaunch: () => Promise<unknown>
+  /** the app's native debugger log */
+  nativeLog: DeviceLog
   key: string
 }
 
@@ -113,11 +127,11 @@ async function subprocess(command: string[], env: Record<string, string> = {}): 
 }
 
 /** `device-check.ts`: the JS round trip, `enable` / `disable`, and blobs. */
-async function checkDeviceCheck(target: Target, sizes: number[], many: number): Promise<string> {
+async function checkDeviceCheck(target: Target, sizes: number[], many: number, port = hubPort): Promise<string> {
   const out = await subprocess(['bun', deviceCheck, 'check', ...sizes.map(String)], {
     DEVICE: target.key,
     MANY: String(many),
-    HUB_PORT: String(hubPort),
+    HUB_PORT: String(port),
   })
   expect(out.includes('all checks passed'), 'device-check.ts did not finish')
   for (const size of sizes) expect(out.includes(`ok: blob ${size}:`), `no result for the ${size} byte blob`)
@@ -253,8 +267,118 @@ async function coldStart(target: Target): Promise<void> {
   })
 }
 
+// Assertion 8: a network that dies without closing anything. Both sides notice within about 6 s.
+
+/** The device's own line when its heartbeat gives a socket up. */
+const gaveUp = /closed with 4002/
+const clock = (at: number) => new Date(at).toISOString().slice(11, 23)
+const seconds = (ms: number) => `${(ms / 1000).toFixed(2)} s`
+/** 3 missed pongs, the first for a ping sent up to 2 s after the freeze; some room for a busy Mac. */
+const inTime = (ms: number) => ms >= 5500 && ms <= 8500
+
+async function silentNetwork(server: DevServer, targets: Target[]): Promise<void> {
+  await check('8 no heartbeat closed a socket in the run so far', async () => {
+    for (const { label, nativeLog } of targets) {
+      const line = nativeLog.find(gaveUp)
+      expect(!line, `${label}: ${line?.text}`)
+      expect(nativeLog.find(/connected to/), `${label}: its log stream shows nothing, so this proves nothing`)
+    }
+    return `reloads, blobs, a hub restart and cold starts: ${targets.map((t) => `${t.label} ${t.nativeLog.lines.length} lines`).join(', ')}`
+  })
+
+  tool.close()
+  await server.stop()
+  const hubLogger = createLogger({ logFile: hubLog })
+  const hub = startHub({ port: behindProxy, logger: hubLogger })
+  defer('stop the hub behind the proxy', () => hub.stop())
+  await hub.ready
+  const proxy = await FreezeProxy.start(hubPort, behindProxy)
+  defer('stop the proxy', () => proxy.stop())
+  log(`a proxy on ${hubPort} now forwards to a hub on ${behindProxy}`)
+  tool = await Tool.connect('e2e behind the proxy', 30_000, behindProxy)
+  await connected(targets)
+
+  const before = new Map<Target, State>()
+  for (const target of targets) before.set(target, await state(target))
+  const quiet = await check(`8 behind the proxy nobody is dropped, idle for ${soakSeconds} s and under a 6 MiB blob`, async () => {
+    const from = tool.events.length
+    const since = Date.now()
+    proxy.longestPingGapMs = 0
+    log(`idle from ${clock(since)}`)
+    await Bun.sleep(soakSeconds * 1000)
+    const idle = proxy.longestPingGapMs
+    for (const target of targets) await checkDeviceCheck(target, [6 * 1024 * 1024], 0, behindProxy)
+    const left = tool.events.slice(from).filter((e) => e.message.method === 'Hub.deviceRemoved')
+    expect(left.length === 0, `the hub removed ${left.map((e) => e.message.device)}`)
+    for (const target of targets) {
+      expect(!target.nativeLog.find(/lost |closed with/, since), `${target.label}: ${target.nativeLog.find(/lost |closed with/, since)?.text}`)
+      expect((await state(target)).connectionId === before.get(target)!.connectionId, `${target.label}: a new connectionId`)
+    }
+    expect(idle > 0 && idle < 3000, `a device went ${seconds(idle)} without a ping while idle`)
+    return `${clock(since)}–${clock(Date.now())}: no removal, no lost socket, same connectionIds; longest gap between a device's pings while idle ${seconds(idle)}`
+  })
+  if (!quiet) return
+
+  const from = tool.events.length
+  const closes = proxy.closes.length
+  const frozenAt = Date.now()
+  const frozenTick = performance.now()
+  proxy.freeze()
+  log(`proxy frozen at ${clock(frozenAt)}: nothing gets through, nothing is closed`)
+  await Promise.all(
+    targets.flatMap((target) => [
+      check(`8 the hub drops ${target.label}`, async () => {
+        const index = await tool.event(
+          (m) => m.method === 'Hub.deviceRemoved' && m.device === target.key,
+          from,
+          'Hub.deviceRemoved',
+          20_000,
+        )
+        const after = tool.events[index]!.at - frozenTick
+        expect(inTime(after), `Hub.deviceRemoved came ${seconds(after)} after the freeze`)
+        return `Hub.deviceRemoved ${seconds(after)} after the freeze`
+      }),
+      check(`8 ${target.label} gives the socket up`, async () => {
+        const line = await target.nativeLog.line(gaveUp, frozenAt, 'the heartbeat close in the device log')
+        expect(inTime(line.at - frozenAt), `the close was logged ${seconds(line.at - frozenAt)} after the freeze`)
+        console.log(`    | ${clock(line.at)} ${line.text.slice(0, 200)}`)
+        // The next attempt reaches the frozen proxy, and is given up after 5 s.
+        const attempt = await target.nativeLog.line(/cannot reach/, line.at, 'an attempt to time out')
+        console.log(`    | ${clock(attempt.at)} ${attempt.text.slice(0, 200)}`)
+        const waited = attempt.at - line.at
+        expect(waited >= 6000 && waited <= 9000, `the attempt was given up ${seconds(waited)} after the close`)
+        return `closed ${seconds(line.at - frozenAt)} after the freeze; the retry 2 s later was given up after 5 s`
+      }),
+    ]),
+  )
+  await check('8 the devices closed with 4002', async () => {
+    const sent = proxy.closes.slice(closes)
+    const codes = sent.map((close) => `${close.code} "${close.reason}" at +${seconds(close.at - frozenAt)}`)
+    expect(sent.filter((close) => close.code === 4002).length === targets.length, `close frames: ${codes.join(', ') || 'none'}`)
+    return `close frames held by the proxy: ${codes.join(', ')}`
+  })
+
+  const again = tool.events.length
+  const thawedAt = Date.now()
+  proxy.thaw()
+  log(`proxy thawed at ${clock(thawedAt)}`)
+  await check('8 every device reconnects once the path works', async () => {
+    const lines: string[] = []
+    for (const target of targets) {
+      await tool.event((m) => m.method === 'Hub.deviceAdded' && m.device === target.key, again, `${target.label} back`, 20_000)
+      const line = await target.nativeLog.line(/connected to/, thawedAt, `${target.label} to log the connection`)
+      const now = await state(target)
+      const was = before.get(target)!
+      expect(now.processId === was.processId, `${target.label}: the app restarted`)
+      expect(now.connectionId !== was.connectionId, `${target.label}: the connectionId did not change`)
+      lines.push(`${target.label} ${seconds(line.at - thawedAt)} after the thaw`)
+    }
+    return `same processId, new connectionId: ${lines.join(', ')}`
+  })
+}
+
 await main(async () => {
-  await requireFreePorts(devServerPort, hubPort)
+  await requireFreePorts(devServerPort, hubPort, behindProxy)
   rmSync(join(app, '.nitro/e2e/dev-server.log'), { force: true })
   rmSync(hubLog, { force: true })
   defer('print where the logs are', () =>
@@ -263,7 +387,8 @@ await main(async () => {
 
   section('setup')
   const simulators: Simulator[] = []
-  if (ios) for (const name of ['Debug-E2E-A', 'Debug-E2E-B']) simulators.push(await createSimulator(name))
+  const names = ['Debug-E2E-A', 'Debug-E2E-B'].slice(0, Number(flags.simulators))
+  if (ios) for (const name of names) simulators.push(await createSimulator(name))
   // Both builds come before anything boots, while the disk has the most room.
   const iosApp = !ios
     ? ''
@@ -290,6 +415,8 @@ await main(async () => {
     log(`installed on ${emulator.serial}`)
   }
 
+  const nativeLogs = [...simulators.map((sim) => DeviceLog.simulator(sim)), ...(emulator ? [DeviceLog.emulator(emulator)] : [])]
+
   let server = await DevServer.start()
   const targets: Target[] = simulators.map((sim, i) => ({
     label: `iOS ${'AB'[i]}`,
@@ -297,6 +424,7 @@ await main(async () => {
     sampleArgs: ['--udid', sim.udid],
     terminate: () => terminateIOS(sim),
     coldLaunch: () => launchIOS(sim, false),
+    nativeLog: nativeLogs[i]!,
     key: '',
   }))
   if (emulator) {
@@ -307,6 +435,7 @@ await main(async () => {
       sampleArgs: ['--avd', running.avd],
       terminate: () => running.stop(),
       coldLaunch: () => running.launch(false),
+      nativeLog: nativeLogs[simulators.length]!,
       key: '',
     })
   }
@@ -385,5 +514,9 @@ await main(async () => {
   section('7 cold start')
   if (back) for (const target of [...sims.slice(0, 1), ...emulated]) await coldStart(target)
   else fail('7 cold start', 'not run: the devices did not come back')
+
+  section('8 a silent network')
+  if (back) await silentNetwork(server, targets)
+  else fail('8 a silent network', 'not run: the devices did not come back')
   tool.close()
 })

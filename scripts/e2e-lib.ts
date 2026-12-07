@@ -402,6 +402,51 @@ export class Emulator {
   }
 }
 
+// The debugger's native log lines, each stamped with this Mac's clock as it arrives
+
+export class DeviceLog {
+  readonly lines: { at: number; text: string }[] = []
+
+  private constructor(command: string[], file: string) {
+    expectRunning()
+    rmSync(file, { force: true })
+    const child = Bun.spawn(command, { stdin: 'ignore', stdout: 'pipe', stderr: 'ignore' })
+    defer(`stop the log stream into ${relative(repo, file)}`, () => child.kill())
+    void (async () => {
+      let rest = ''
+      for await (const chunk of child.stdout) {
+        const parts = (rest + new TextDecoder().decode(chunk)).split('\n')
+        rest = parts.pop()!
+        for (const text of parts) {
+          this.lines.push({ at: Date.now(), text })
+          appendFileSync(file, `${new Date().toISOString()} ${text}\n`)
+        }
+      }
+    })()
+  }
+
+  static simulator({ name, udid }: Simulator): DeviceLog {
+    const predicate = 'subsystem == "nitro-ui-debugger"'
+    return new DeviceLog(
+      ['xcrun', 'simctl', 'spawn', udid, 'log', 'stream', '--style', 'compact', '--predicate', predicate],
+      join(cache, `device-${name}.log`),
+    )
+  }
+
+  static emulator({ serial }: Emulator): DeviceLog {
+    return new DeviceLog([adbPath, '-s', serial, 'logcat', '-T', '1', '-s', 'NitroDebugger'], join(cache, `device-${serial}.log`))
+  }
+
+  /** The first line from `since` (ms since the epoch) on that matches. */
+  find(pattern: RegExp, since = 0): { at: number; text: string } | undefined {
+    return this.lines.find((line) => line.at >= since && pattern.test(line.text))
+  }
+
+  line(pattern: RegExp, since: number, what: string, timeoutMs = 20_000): Promise<{ at: number; text: string }> {
+    return waitFor(what, () => this.find(pattern, since), timeoutMs, 50)
+  }
+}
+
 // The dev server, under a pty so `r` and `q` reach it. Its first bundle request starts the hub.
 
 export class DevServer {
@@ -509,12 +554,12 @@ export class Tool {
   }
 
   /** Waits for the hub, which the dev server starts only when an app first asks it for a bundle. */
-  static async connect(name: string, timeoutMs = 90_000): Promise<Tool> {
+  static async connect(name: string, timeoutMs = 90_000, port = hubPort): Promise<Tool> {
     const tool = await waitFor(
-      `the hub on port ${hubPort}`,
+      `the hub on port ${port}`,
       () =>
         new Promise<Tool | undefined>((resolve) => {
-          const socket = new WebSocket(`ws://localhost:${hubPort}/tool`)
+          const socket = new WebSocket(`ws://localhost:${port}/tool`)
           socket.onopen = () => resolve(new Tool(socket))
           socket.onerror = () => resolve(undefined)
         }),

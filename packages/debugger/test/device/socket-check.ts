@@ -1,5 +1,6 @@
 // A fake hub that treats the device's socket badly (see README.md): fragments, pings inside a message,
-// close codes, an oversized and a malformed frame, a handshake that never ends, a dropped connection.
+// close codes, an oversized and a malformed frame, a handshake that never ends, a dropped connection and
+// pings that go unanswered.
 // Exits 0 once the device got through all of them, 1 on the first failure.
 //
 //   bun socket-check.ts [port]     default 9231
@@ -111,11 +112,15 @@ class Peer {
     }
   }
 
-  next(opcode: number, what: string): Promise<Frame> {
-    return this.until(() => {
-      const index = this.frames.findIndex((f) => f.opcode === opcode)
-      return index < 0 ? undefined : this.frames.splice(index, 1)[0]
-    }, what)
+  next(opcode: number, what: string, ms?: number): Promise<Frame> {
+    return this.until(
+      () => {
+        const index = this.frames.findIndex((f) => f.opcode === opcode)
+        return index < 0 ? undefined : this.frames.splice(index, 1)[0]
+      },
+      what,
+      ms,
+    )
   }
 
   async upgrade() {
@@ -140,8 +145,8 @@ class Peer {
     return message.params
   }
 
-  async closed(): Promise<number> {
-    const { payload } = await this.next(CLOSE, 'a close frame')
+  async closed(ms?: number): Promise<number> {
+    const { payload } = await this.next(CLOSE, 'a close frame', ms)
     return payload.length >= 2 ? payload.readUInt16BE(0) : 1005
   }
 
@@ -295,5 +300,17 @@ const last = await peer.hello()
 expect(last.processId === hello.processId, 'still the same process')
 peer.send(frame(TEXT, JSON.stringify({ id: 3, method: 'Device.state' })))
 expect(JSON.parse((await peer.next(TEXT, 'the last reply')).payload.toString()).id === 3, 'and it answers')
+
+// 7: none of its pings is answered (§5.1): the device pings every 2 s and gives the socket up after 6 s.
+const silentFrom = Date.now()
+const silent = await peer.closed(10_000)
+const lasted = Date.now() - silentFrom
+const pinged = peer.frames.filter((f) => f.opcode === PING).length
+expect(silent === 4002, `unanswered pings ended in a close with ${silent}`)
+expect(lasted > 4_000 && lasted < 7_000 && pinged >= 3, `after ${pinged} pings, ${lasted} ms after the last reply`)
+await over(peer)
+peer = await connection()
+await peer.upgrade()
+expect((await peer.hello()).processId === hello.processId, 'and it reconnected')
 print('all socket checks passed')
 process.exit(0)

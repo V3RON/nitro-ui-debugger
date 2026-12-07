@@ -1,7 +1,8 @@
 // The send queue of one connection: packages/link/src/link/scheduler.ts, plus
 // the acknowledgement accounting of its transport (src/adapters/bun-ws.ts).
 // "Unsent" is bytes handed to the socket minus bytes the peer acknowledged by
-// answering a ping, with one ping in flight at a time (SPEC §5.4).
+// answering a ping, with one ping in flight at a time (SPEC §5.4). Only the
+// heartbeat (SPEC §5.1) adds a second one, while the first stays unanswered.
 #pragma once
 
 #include "Stream.hpp"
@@ -46,7 +47,9 @@ public:
 
   /** Moves everything that may go now to the outbox. */
   void pump();
-  /** A pong. True if it acknowledged bytes. */
+  /** Pings now, whether or not bytes wait to be acknowledged. The pong acknowledges them like any other. */
+  void heartbeat();
+  /** A pong. True if it answered an acknowledgement ping. */
   bool pong(const std::optional<std::string>& payload);
   size_t unsentBytes() const { return _closed ? 0 : static_cast<size_t>(_sent - _acked); }
   std::vector<Outbound> takeOutbox();
@@ -68,7 +71,9 @@ private:
   void sendPriority();
   void sendBulk();
   void transmit(Outbound message, size_t size);
+  /** Pings if bytes wait to be acknowledged and no ping is in flight. */
   void probe();
+  void ping();
 
   const bool _pingCarriesPayload;
   std::deque<Priority> _priority;
@@ -80,6 +85,8 @@ private:
   std::optional<uint64_t> _probe;
   /** Counts pinged and not yet acknowledged; a re-asked probe leaves its older ping here. */
   std::set<uint64_t> _outstanding;
+  /** Without payloads: what was sent when each unanswered ping went out, oldest first. */
+  std::deque<uint64_t> _unanswered;
   /** DATA messages the peer has not acknowledged, oldest first. */
   std::deque<Unacknowledged> _unacknowledged;
   bool _closed = false;
