@@ -1,6 +1,7 @@
 {
   "name": "nitro-ui-debugger-monorepo",
   "private": true,
+  "license": "MIT",
   "type": "module",
   "workspaces": [
     "packages/*",
