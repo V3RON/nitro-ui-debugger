@@ -153,13 +153,13 @@ JNIEXPORT void JNICALL Java_com_margelo_nitro_app_nitrodebugger_NativeCore_nativ
   env->GetJavaVM(&javaVm);
   // Looked up here, on a Java thread: a native thread only sees the system's classes.
   bridge = static_cast<jclass>(env->NewGlobalRef(clazz));
-  connectMethod = env->GetStaticMethodID(clazz, "connect", "([B)V");
-  sendTextMethod = env->GetStaticMethodID(clazz, "sendText", "(J[B)V");
-  sendBinaryMethod = env->GetStaticMethodID(clazz, "sendBinary", "(J[B)V");
-  sendPingMethod = env->GetStaticMethodID(clazz, "sendPing", "(J[B)V");
-  closeMethod = env->GetStaticMethodID(clazz, "close", "(JI[B)V");
-  // A missing one throws into Kotlin when this returns.
-  if (env->ExceptionCheck()) return;
+  // Checked one by one: under CheckJNI another JNI call with an exception pending aborts the app.
+  // A missing method throws into Kotlin when this returns.
+  if (!(connectMethod = env->GetStaticMethodID(clazz, "connect", "([B)V"))) return;
+  if (!(sendTextMethod = env->GetStaticMethodID(clazz, "sendText", "(J[B)V"))) return;
+  if (!(sendBinaryMethod = env->GetStaticMethodID(clazz, "sendBinary", "(J[B)V"))) return;
+  if (!(sendPingMethod = env->GetStaticMethodID(clazz, "sendPing", "(J[B)V"))) return;
+  if (!(closeMethod = env->GetStaticMethodID(clazz, "close", "(JI[B)V"))) return;
 
   Core& core = Core::shared();
   core.setLogger(logLine);

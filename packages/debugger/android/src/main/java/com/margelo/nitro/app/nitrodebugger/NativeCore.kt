@@ -36,14 +36,14 @@ internal object NativeCore {
   // Called from C++, on the core's routing thread. None of them blocks or calls back into the core
   // before it returns (the lock-order rule of cpp/core/Transport.hpp).
 
-  @JvmStatic fun connect(url: ByteArray) = HubSocket.connect(String(url, Charsets.UTF_8))
+  @DoNotStrip @JvmStatic fun connect(url: ByteArray) = HubSocket.connect(String(url, Charsets.UTF_8))
 
-  @JvmStatic fun sendText(socket: Long, text: ByteArray) = HubSocket.send(socket, WebSocketConnection.TEXT, text)
+  @DoNotStrip @JvmStatic fun sendText(socket: Long, text: ByteArray) = HubSocket.send(socket, WebSocketConnection.TEXT, text)
 
-  @JvmStatic fun sendBinary(socket: Long, frame: ByteArray) = HubSocket.send(socket, WebSocketConnection.BINARY, frame)
+  @DoNotStrip @JvmStatic fun sendBinary(socket: Long, frame: ByteArray) = HubSocket.send(socket, WebSocketConnection.BINARY, frame)
 
-  @JvmStatic fun sendPing(socket: Long, payload: ByteArray) = HubSocket.send(socket, WebSocketConnection.PING, payload)
+  @DoNotStrip @JvmStatic fun sendPing(socket: Long, payload: ByteArray) = HubSocket.send(socket, WebSocketConnection.PING, payload)
 
-  @JvmStatic fun close(socket: Long, code: Int, reason: ByteArray) =
+  @DoNotStrip @JvmStatic fun close(socket: Long, code: Int, reason: ByteArray) =
     HubSocket.close(socket, code, String(reason, Charsets.UTF_8))
 }
