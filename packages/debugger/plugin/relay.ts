@@ -7,10 +7,11 @@ import type { Peer } from './peer'
 export const CHANNEL_OPEN_TIMEOUT_MS = 20_000
 
 type Leg = { peer: Peer; channel: LinkChannel }
+type Pair = readonly [Leg, Leg]
 
 export class Relay {
   /** The hub's own (link, channel) <-> (link, channel) map: numbers and ids are unique per link only. */
-  readonly #pairs = new Set<readonly [Leg, Leg]>()
+  readonly #pairs = new Set<Pair>()
 
   constructor(readonly clock: Clock) {}
 
@@ -48,8 +49,15 @@ export class Relay {
     }
   }
 
-  /** Opens and pipes the matching channels on `destination`; returns their ids, in order. */
-  async connect(source: Peer, inbound: readonly LinkChannel[], destination: Peer): Promise<string[]> {
+  /**
+   * Opens and pipes the matching channels on `destination`. Returns their ids, in order, and a way to abort
+   * just these channels, for a message that could not be sent after all.
+   */
+  async connect(
+    source: Peer,
+    inbound: readonly LinkChannel[],
+    destination: Peer,
+  ): Promise<{ ids: string[]; abort: () => void }> {
     const opened: LinkChannel[] = []
     const controller = new AbortController()
     const timer = this.clock.setTimer(CHANNEL_OPEN_TIMEOUT_MS, () =>
@@ -64,25 +72,31 @@ export class Relay {
     } finally {
       this.clock.cancel(timer)
     }
-    return inbound.map((channel, index) => {
-      const outbound = opened[index]!
-      this.#pipe({ peer: source, channel }, { peer: destination, channel: outbound })
-      return outbound.id
-    })
+    const pairs = inbound.map((channel, index) =>
+      this.#pipe({ peer: source, channel }, { peer: destination, channel: opened[index]! }),
+    )
+    return {
+      ids: opened.map((channel) => channel.id),
+      abort: () => {
+        for (const pair of pairs) this.#abort(pair, 'the message naming the channel was dropped')
+      },
+    }
   }
 
   /** Aborts the other leg of every relayed channel of a peer that left. */
   abortFor(peer: Peer): void {
     for (const pair of this.#pairs) {
       const [a, b] = pair
-      if (a.peer !== peer && b.peer !== peer) continue
-      this.#pairs.delete(pair)
-      a.channel.abort('the other side disconnected')
-      b.channel.abort('the other side disconnected')
+      if (a.peer === peer || b.peer === peer) this.#abort(pair, 'the other side disconnected')
     }
   }
 
-  #pipe(a: Leg, b: Leg): void {
+  #abort(pair: Pair, reason: string): void {
+    this.#pairs.delete(pair)
+    for (const { channel } of pair) channel.abort(reason)
+  }
+
+  #pipe(a: Leg, b: Leg): Pair {
     const pair = [a, b] as const
     this.#pairs.add(pair)
     const failed = (error: unknown) => {
@@ -95,5 +109,6 @@ export class Relay {
       a.channel.readable.pipeTo(b.channel.writable).catch(failed),
       b.channel.readable.pipeTo(a.channel.writable).catch(failed),
     ]).finally(() => this.#pairs.delete(pair))
+    return pair
   }
 }

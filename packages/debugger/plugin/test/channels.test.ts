@@ -137,6 +137,74 @@ describe('relayed channels', () => {
     await expect(reader.read()).rejects.toThrow('aborted')
   })
 
+  it('aborts only the channels of a message dropped for a slow tool', async () => {
+    const hub = await hubFixture({ maxQueuedJsonBytes: 8_000 })
+    const [one, two] = [await connectDevice(hub), await connectDevice(hub, { stableId: 'stable-2' })]
+    const tool = await connectTool(hub)
+
+    const healthy = tool.request('Heap.snapshot', undefined, { device: one.key })
+    const first = await one.next((m) => m.method === 'Heap.snapshot')
+    const arrival = acceptOnArrival(tool, (m) => m.id === healthy)
+    const transfer = await open(one)
+    one.send({ id: first.id, result: {}, channels: [transfer.id] })
+    const writer = transfer.writable.getWriter()
+    await writer.write(pattern(1000))
+    const { channels } = await arrival
+    const reader = channels[0]!.readable.getReader()
+    expect((await reader.read()).value).toHaveLength(1000)
+
+    // Bigger than the whole queue, so the hub opens its channel and then has to drop it.
+    const doomed = tool.request('Heap.snapshot', undefined, { device: two.key })
+    const second = await two.next((m) => m.method === 'Heap.snapshot')
+    const lost = await open(two)
+    const lostReader = lost.readable.getReader()
+    two.send({ id: second.id, result: 'x'.repeat(20_000), channels: [lost.id] })
+    expect((await tool.response(doomed)).error.code).toBe('Internal')
+    await expect(lostReader.read()).rejects.toThrow('aborted')
+
+    await writer.write(pattern(2000))
+    expect((await reader.read()).value).toHaveLength(2000)
+    await writer.close()
+    expect((await reader.read()).done).toBe(true)
+  })
+
+  it('makes a 65th channel wait for a free slot on the destination', async () => {
+    const hub = await hubFixture()
+    const [one, two] = [await connectDevice(hub), await connectDevice(hub, { stableId: 'stable-2' })]
+    const tool = await connectTool(hub)
+
+    // One device fills all 64 slots of the hub's link to the tool.
+    const full = tool.request('Heap.snapshot', undefined, { device: one.key })
+    const first = await one.next((m) => m.method === 'Heap.snapshot')
+    const arrival = acceptOnArrival(tool, (m) => m.id === full)
+    const held: LinkChannel[] = []
+    for (let n = 0; n < 64; n++) held.push(await open(one))
+    one.send({ id: first.id, result: {}, channels: held.map((c) => c.id) })
+    const { channels } = await arrival
+
+    const waiting = tool.request('Heap.snapshot', undefined, { device: two.key })
+    const second = await two.next((m) => m.method === 'Heap.snapshot')
+    const late = acceptOnArrival(tool, (m) => m.id === waiting)
+    const extra = await open(two)
+    two.send({ id: second.id, result: {}, channels: [extra.id] })
+    const sent = send(extra, pattern(1000))
+    await two.sync()
+    await tool.sync()
+    expect(tool.all.filter((m) => m.id === waiting)).toEqual([])
+
+    // Both directions of one channel end, which frees its slot.
+    const drained = receive(channels[0]!)
+    await held[0]!.writable.close()
+    await channels[0]!.writable.close()
+    await drained
+    void receive(held[0]!)
+
+    const { channels: relayed } = await late
+    void relayed[0]!.writable.close()
+    expect(await receive(relayed[0]!)).toHaveLength(1000)
+    await sent
+  })
+
   it('answers InvalidParams for a channel that was never opened', async () => {
     const hub = await hubFixture()
     const device = await connectDevice(hub)

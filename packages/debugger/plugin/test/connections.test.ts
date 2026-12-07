@@ -62,7 +62,7 @@ describe('handshake', () => {
   })
 })
 
-describe('/tool origin', () => {
+describe('origins', () => {
   const upgrade = (port: number, path: string, origin?: string) =>
     fetch(`http://127.0.0.1:${port}${path}`, {
       headers: {
@@ -74,13 +74,13 @@ describe('/tool origin', () => {
       },
     }).then((response) => response.status)
 
-  it('refuses any origin that is not localhost', async () => {
+  it.each(['/tool', '/device'])('%s refuses any origin that is not localhost', async (path) => {
     const hub = await hubFixture()
     for (const origin of ['https://example.com', 'http://localhost.example.com', 'http://192.168.1.2:8081', 'null']) {
-      expect([origin, await upgrade(hub.port, '/tool', origin)]).toEqual([origin, 403])
+      expect([origin, await upgrade(hub.port, path, origin)]).toEqual([origin, 403])
     }
     for (const origin of [undefined, 'http://localhost:3000', 'http://127.0.0.1', 'http://[::1]:8080']) {
-      expect([origin, await upgrade(hub.port, '/tool', origin)]).toEqual([origin, 101])
+      expect([origin, await upgrade(hub.port, path, origin)]).toEqual([origin, 101])
     }
     expect(await upgrade(hub.port, '/other')).toBe(404)
   })
@@ -171,6 +171,95 @@ describe('duplicate keys', () => {
     expect(third.key).toBe(`${KEY}#2`)
     await second.sync()
     expect(second.closed).toBe(false)
+    expect(hub.logger.matching(/^warn .*processId same/)).toHaveLength(1)
+  })
+
+  /** A process that reconnected twice in a row: `stale` holds the key, `current` is on `#2`. */
+  async function reconnectedTwice() {
+    const hub = await hubFixture()
+    const tool = await connectTool(hub)
+    const answer = (client: Client) =>
+      (client.onMessage = (m) => {
+        if (m.id !== undefined && /\.(enable|disable)$/.test(m.method ?? '')) client.send({ id: m.id, result: {} })
+      })
+    const connect = async () => {
+      const device = await connectDevice(hub, { processId: 'same' })
+      answer(device)
+      return device
+    }
+    const first = await connect()
+    await tool.call('Log.enable', undefined, { device: KEY })
+    const stale = await connect()
+    await until(() => first.closed, 'the first socket to close')
+    const current = await connect()
+    expect(current.key).toBe(`${KEY}#2`)
+    // A tool that saw the device under its new key enables there.
+    await tool.call('Vendor.enable', undefined, { device: current.key })
+    return { hub, tool, stale, current, connect }
+  }
+  const enabled = (device: Client) => device.all.filter((m) => m.method?.endsWith('.enable')).map((m) => m.method)
+  const keys = async (tool: Client) => (await listDevices(tool)).map((d) => d.deviceKey)
+
+  it('moves the same process back to its key, with its subscriptions, once the stale socket goes', async () => {
+    const { tool, stale, current } = await reconnectedTwice()
+    const seen = tool.all.length
+    await stale.link.close()
+    await current.next((m) => m.method === 'Log.enable')
+    await current.sync()
+    await tool.sync()
+
+    expect(enabled(current)).toEqual(['Vendor.enable', 'Log.enable'])
+    expect(
+      tool.all.slice(seen).flatMap((m) => (m.method?.startsWith('Hub.device') ? [[m.method, m.device]] : [])),
+    ).toEqual([
+      ['Hub.deviceRemoved', KEY],
+      ['Hub.deviceRemoved', `${KEY}#2`],
+      ['Hub.deviceAdded', KEY],
+    ])
+    expect(await keys(tool)).toEqual([KEY])
+
+    for (const method of ['Log.entry', 'Vendor.changed']) current.send({ method, params: {} })
+    await current.sync()
+    await tool.sync()
+    expect(['Log.entry', 'Vendor.changed'].map((method) => tool.received(method)[0]?.device)).toEqual([KEY, KEY])
+  })
+
+  it('keeps the key when the newer socket goes first, and does not remember the #2', async () => {
+    const { tool, stale, current, connect } = await reconnectedTwice()
+    await current.link.close()
+    await stale.next((m) => m.method === 'Vendor.enable')
+    expect(await keys(tool)).toEqual([KEY])
+    await stale.link.close()
+    await until(() => tool.received('Hub.deviceRemoved').some((m, i) => i > 1 && m.device === KEY), 'the removal')
+
+    const again = await connect()
+    expect(again.key).toBe(KEY)
+    await again.sync()
+    expect(enabled(again)).toEqual(['Log.enable', 'Vendor.enable'])
+  })
+
+  it('remembers a bounded number of processes', async () => {
+    const hub = await hubFixture({ maxRememberedProcesses: 2 })
+    const tool = await connectTool(hub)
+    let removed = 0
+    const leave = async (device: Client) => {
+      await device.link.close()
+      removed += 1
+      await until(() => tool.received('Hub.deviceRemoved').length === removed, 'the removal')
+    }
+    const a = await connectDevice(hub, { processId: 'a' })
+    const b = await connectDevice(hub, { processId: 'b' })
+    expect(b.key).toBe(`${KEY}#2`)
+    await leave(b)
+    await leave(a)
+    // Remembered: `b` gets #2 back although the key itself is free.
+    const back = await connectDevice(hub, { processId: 'b' })
+    expect(back.key).toBe(`${KEY}#2`)
+    await leave(back)
+
+    // Two newer processes push `b` out.
+    for (const processId of ['c', 'd']) await leave(await connectDevice(hub, { processId }))
+    expect((await connectDevice(hub, { processId: 'b' })).key).toBe(KEY)
   })
 })
 

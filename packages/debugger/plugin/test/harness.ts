@@ -53,6 +53,8 @@ export type HubFixture = Awaited<ReturnType<typeof hubFixture>>
 export class Client {
   /** every JSON message received, in order */
   readonly all: Json[] = []
+  /** the same messages as they arrived */
+  readonly texts: string[] = []
   readonly #unread: Json[] = []
   readonly errors: string[] = []
   /** runs inside the message handler, where channels must be accepted */
@@ -62,6 +64,7 @@ export class Client {
 
   private constructor(readonly link: LinkConnection) {
     link.onData((text) => {
+      this.texts.push(text)
       const message = JSON.parse(text) as Json
       this.all.push(message)
       this.#unread.push(message)
@@ -80,7 +83,11 @@ export class Client {
   }
 
   send(message: Json): void {
-    void this.link.write(JSON.stringify(message))
+    this.sendText(JSON.stringify(message))
+  }
+
+  sendText(text: string): void {
+    void this.link.write(text)
   }
 
   /** The first unread message that matches. */

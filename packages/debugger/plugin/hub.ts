@@ -1,7 +1,8 @@
 /**
  * The hub (§7.4): one server for devices (`/device`) and tools (`/tool`). It keeps the device registry,
  * routes requests both ways, aggregates `enable`, and relays channels. It reads only the envelope and the
- * `Device`, `Target` and `Hub` domains, never another domain's payload.
+ * `Device`, `Target` and `Hub` domains, never another domain's payload. A forwarded message keeps its
+ * original text; only its envelope is edited in place.
  */
 
 import { createLink, type Clock, type Logger } from 'nitro-ui-debugger-link'
@@ -43,10 +44,11 @@ import { DeviceState } from './device-state'
 import { createLogger } from './log'
 import { DevicePeer, Peer, RESERVED_QUEUE_BYTES, ToolPeer, type SocketData } from './peer'
 import { Relay } from './relay'
+import { rewriteEnvelope, type EnvelopeChanges } from './rewrite'
 
 export interface HubOptions {
   port?: number
-  /** All interfaces by default, like the dev server, so physical devices can connect (§9). */
+  /** All interfaces by default, like the dev server, so physical devices can connect (§7.3). */
   hostname?: string
   logger?: Logger
   clock?: Clock
@@ -59,6 +61,8 @@ export interface HubOptions {
   heartbeatIntervalMs?: number
   /** JSON a peer may leave unacknowledged before the hub drops messages for it (§5.5). */
   maxQueuedJsonBytes?: number
+  /** App processes whose key is remembered for their next connection. */
+  maxRememberedProcesses?: number
 }
 
 export interface Hub {
@@ -73,6 +77,7 @@ export interface Hub {
 
 const RETRY_DELAY_MS = 2_000
 const MAX_QUEUED_JSON_BYTES = 8 * 1024 * 1024
+const MAX_REMEMBERED_PROCESSES = 256
 const CLOSE_GOING_AWAY = 1001
 const CLOSE_PROTOCOL_ERROR = 1002
 /** Domains whose events are device state or hub traffic: sent to every tool, never dropped (§5.3). */
@@ -85,8 +90,11 @@ type Subscription = {
   waiting: { tool: ToolPeer; id: number }[] | undefined
 }
 
-/** `/tool` accepts only a missing or localhost `Origin` (§7.5). */
-export function isAllowedToolOrigin(origin: string | null): boolean {
+/**
+ * `/tool` (§7.5) and `/device` (D-11) accept only a missing or localhost `Origin`. Browsers apply no CORS to
+ * WebSockets, so any open web page could otherwise connect. Native devices send none.
+ */
+export function isAllowedOrigin(origin: string | null): boolean {
   if (origin === null) return true
   try {
     return LOCAL_HOSTS.has(new URL(origin).hostname)
@@ -100,11 +108,8 @@ function split(method: string): [domain: string, name: string] {
   return [method.slice(0, dot), method.slice(dot + 1)]
 }
 
-/** The message without its address: `device` and `target` are between tools and the hub only (§5.2). */
-function withoutAddress<T extends { device?: string; target?: string }>(message: T): Omit<T, 'device' | 'target'> {
-  const { device: _device, target: _target, ...rest } = message
-  return rest
-}
+/** Where a key stands among the keys of one identity: 1 for the key itself, then its `#2`, `#3`… */
+const keyRank = (key: string) => Number(key.split('#')[1] ?? 1)
 
 export function startHub(options: HubOptions = {}): Hub {
   return new HubServer(options)
@@ -124,10 +129,11 @@ class HubServer implements Hub {
   readonly #toolDomains = new Map<string, ToolPeer>()
   /** device key -> domain -> subscribers; outlives the device's socket */
   readonly #subscriptions = new Map<string, Map<string, Subscription>>()
-  /** processId -> the key it had, so a reconnecting app keeps its suffix */
-  readonly #processKeys = new Map<string, string>()
-  /** processId -> when a live socket of that process was last replaced */
-  readonly #replacedAt = new Map<string, number>()
+  /**
+   * processId -> the key it had, so a reconnecting app keeps its suffix, and when a live socket of it was
+   * last replaced. Least recently seen first, and bounded: every cold start is a new processId.
+   */
+  readonly #processes = new Map<string, { key: string; replacedAt?: number | undefined }>()
   readonly #heartbeatIntervalMs: number
   #server: Server<SocketData> | undefined
   #adb: { stop(): void } | undefined
@@ -209,8 +215,8 @@ class HubServer implements Hub {
         if (pathname !== DEVICE_PATH && pathname !== TOOL_PATH) return new Response('Not found', { status: 404 })
         const role = pathname === TOOL_PATH ? 'tool' : 'device'
         const origin = request.headers.get('origin')
-        if (role === 'tool' && !isAllowedToolOrigin(origin)) {
-          this.#logger.warn(`refused a tool from origin ${origin}`)
+        if (!isAllowedOrigin(origin)) {
+          this.#logger.warn(`refused a ${role} from origin ${origin}`)
           return new Response('Forbidden origin', { status: 403 })
         }
         if (server.upgrade(request, { data: { role } })) return undefined
@@ -219,7 +225,8 @@ class HubServer implements Hub {
       websocket: {
         ...handlers,
         message: (socket, message) => {
-          // why: Bun's own `maxPayloadLength` closes with 1006, so 1009 is sent here (§5.1).
+          // why: Bun's own `maxPayloadLength` closes with 1006, so 1009 is sent here (§5.1). That holds up to
+          // `maxPayloadLength`: above 64 MiB Bun still closes with 1006, after buffering that much.
           const tooBig =
             typeof message === 'string'
               ? message.length * 3 > MAX_FRAME_BYTES && Buffer.byteLength(message) > MAX_FRAME_BYTES
@@ -343,16 +350,68 @@ class HubServer implements Hub {
     if (session === undefined || this.#devices.get(session.key) !== device) return
     this.#devices.delete(session.key)
     this.#logger.info(`${device.label} disconnected`)
-    this.#broadcast({ method: 'Hub.deviceRemoved', params: { deviceKey: session.key }, device: session.key })
+    this.#announceRemoved(session.key)
+    // A replacement takes this key and registers itself.
+    if (device.replaced || this.#stopped) return
+
+    const { processId } = session.state.hello
+    // The newest other socket of this process: the one the app is on, if the others are half-open.
+    const heir = this.#socketsOf(session.baseKey, processId).at(-1)
+    if (heir !== undefined) this.#handOver(session.key, heir)
+    this.#remember(processId, heir?.session!.key ?? session.key)
+  }
+
+  /**
+   * One process has one socket (§5.1), so when one of its two entries goes, the other keeps the lower of the
+   * two keys, with the subscriptions of both. A `#2` taken next to a half-open socket does not stick.
+   */
+  #handOver(leftKey: string, heir: DevicePeer): void {
+    const session = heir.session!
+    const heirKey = session.key
+    const enabled = new Set(this.#subscriptions.get(heirKey)?.keys())
+    const takesKey = keyRank(leftKey) < keyRank(heirKey)
+    const key = takesKey ? leftKey : heirKey
+    if (takesKey) {
+      this.#devices.delete(heirKey)
+      session.key = key
+      this.#devices.set(key, heir)
+      this.#logger.info(`${heir.label} takes its key back from ${heirKey}`)
+      this.#announceRemoved(heirKey)
+    }
+    this.#moveSubscriptions(takesKey ? heirKey : leftKey, key)
+    for (const [domain, subscription] of this.#subscriptions.get(key) ?? []) {
+      if (!enabled.has(domain) && subscription.tools.size > 0) this.#ask(heir, `${domain}.enable`)
+    }
+    if (takesKey) this.#announceAdded(heir)
+  }
+
+  #moveSubscriptions(fromKey: string, toKey: string): void {
+    const source = this.#subscriptions.get(fromKey)
+    if (source === undefined) return
+    this.#subscriptions.delete(fromKey)
+    const domains = this.#subscriptions.get(toKey) ?? new Map<string, Subscription>()
+    this.#subscriptions.set(toKey, domains)
+    for (const [domain, moved] of source) {
+      const existing = domains.get(domain)
+      if (existing === undefined) {
+        domains.set(domain, moved)
+        continue
+      }
+      // The one whose `enable` is unanswered stays: its reply is still to be shared.
+      const [kept, merged] = moved.waiting === undefined ? [existing, moved] : [moved, existing]
+      for (const tool of merged.tools) kept.tools.add(tool)
+      domains.set(domain, kept)
+    }
   }
 
   // Requests the hub forwards
 
-  /** Sends `message` to `destination` under a hub id and waits for the reply. */
+  /** Sends `message`, whose text is `text`, to `destination` under a hub id and waits for the reply. */
   #request(
     from: Peer | undefined,
     destination: Peer,
-    message: Omit<RequestMessage, 'id'> & { id: number | undefined },
+    message: Omit<RequestMessage, 'id'> & { id?: number | undefined },
+    text: string,
     timeoutMs: number,
     done?: (error?: ErrorObject) => void,
   ): void {
@@ -367,8 +426,8 @@ class HubServer implements Hub {
       }
     })
     destination.pending.set(id, { method, timer, from, fromId, done })
-    const outbound = { ...withoutAddress(message), id }
-    this.#forward(from, destination, this.#addressed(from, destination, outbound), (code, reason) => {
+    const outbound = this.#readdress(from, destination, text, { id })
+    this.#forward(from, destination, outbound, message.channels, (code, reason) => {
       if (!this.#settle(destination, id, { code, message: reason })) return
       if (from !== undefined && fromId !== undefined) from.fail(fromId, code, reason)
     })
@@ -376,7 +435,8 @@ class HubServer implements Hub {
 
   /** A request of the hub's own, whose result nobody reads. */
   #ask(device: DevicePeer, method: `${string}.${string}`): void {
-    this.#request(undefined, device, { id: undefined, method }, this.#timeoutFor(device, method), (error) => {
+    const text = JSON.stringify({ id: 0, method })
+    this.#request(undefined, device, { method }, text, this.#timeoutFor(device, method), (error) => {
       if (error !== undefined) this.#logger.debug(`${method} on ${device.label} failed: ${error.message}`)
     })
   }
@@ -390,7 +450,7 @@ class HubServer implements Hub {
     return true
   }
 
-  #onResponse(peer: Peer, message: ResponseMessage): void {
+  #onResponse(peer: Peer, message: ResponseMessage, text: string): void {
     const pending = peer.pending.get(message.id)
     if (pending === undefined) {
       this.#logger.debug(`dropped a late or unknown reply ${message.id} from ${peer.label}`)
@@ -403,14 +463,17 @@ class HubServer implements Hub {
       this.#relay.discard(peer, message.channels)
       return
     }
-    const outbound = { ...withoutAddress(message), id: fromId }
-    this.#forward(peer, from, this.#addressed(peer, from, outbound), (code, reason) => from.fail(fromId, code, reason))
+    const outbound = this.#readdress(peer, from, text, { id: fromId })
+    this.#forward(peer, from, outbound, message.channels, (code, reason) => from.fail(fromId, code, reason))
   }
 
-  /** Tools are told which device a message comes from. */
-  #addressed<T extends object>(from: Peer | undefined, destination: Peer, message: T): T {
-    if (destination.role !== 'tool' || !(from instanceof DevicePeer) || from.session === undefined) return message
-    return { ...message, device: from.session.key }
+  /**
+   * The text the destination gets. `device` and `target` are between tools and the hub only (§5.2): tools are
+   * told which device a message comes from, and devices get neither.
+   */
+  #readdress(from: Peer | undefined, destination: Peer, text: string, changes: EnvelopeChanges = {}): string {
+    const device = destination.role === 'tool' && from instanceof DevicePeer ? from.session?.key : undefined
+    return rewriteEnvelope(text, { ...changes, device, target: undefined })
   }
 
   /**
@@ -420,14 +483,15 @@ class HubServer implements Hub {
   #forward(
     from: Peer | undefined,
     destination: Peer,
-    message: object & { channels?: string[] },
+    text: string,
+    channels: readonly string[] | undefined,
     failed: (code: ErrorCode, reason: string) => void,
     priority: 'normal' | 'reserved' = 'normal',
   ): void {
     const dropped = () => failed('Internal', `the ${destination.role} is reading too slowly`)
-    const ids = message.channels ?? []
+    const ids = channels ?? []
     if (from === undefined || (ids.length === 0 && !from.chains.has(destination))) {
-      if (!destination.send(message, priority) && !destination.closed) dropped()
+      if (!destination.sendText(text, priority) && !destination.closed) dropped()
       return
     }
     const inbound = this.#relay.accept(from, ids)
@@ -437,10 +501,10 @@ class HubServer implements Hub {
     }
     const next = (from.chains.get(destination) ?? Promise.resolve())
       .then(async () => {
-        const outbound =
-          inbound.length === 0 ? message : { ...message, channels: await this.#relay.connect(from, inbound, destination) }
-        if (destination.send(outbound, priority) || destination.closed) return
-        this.#relay.abortFor(destination)
+        const relayed = inbound.length === 0 ? undefined : await this.#relay.connect(from, inbound, destination)
+        const outbound = relayed === undefined ? text : rewriteEnvelope(text, { channels: relayed.ids })
+        if (destination.sendText(outbound, priority) || destination.closed) return
+        relayed?.abort()
         dropped()
       })
       .catch((error: unknown) => {
@@ -494,9 +558,9 @@ class HubServer implements Hub {
     const parsed = parseMessage(text)
     if (!parsed.ok) return this.#refuse(device, text, parsed.errors, parsed.id)
     const { kind, message } = parsed.value
-    if (kind === 'response') this.#onResponse(device, message as ResponseMessage)
-    else if (kind === 'request') this.#onDeviceRequest(device, message as RequestMessage)
-    else this.#onDeviceEvent(device, message as EventMessage)
+    if (kind === 'response') this.#onResponse(device, message as ResponseMessage, text)
+    else if (kind === 'request') this.#onDeviceRequest(device, message as RequestMessage, text)
+    else this.#onDeviceEvent(device, message as EventMessage, text)
   }
 
   #onHello(device: DevicePeer, text: string): void {
@@ -526,31 +590,51 @@ class HubServer implements Hub {
     const { params } = hello.value
     const { platform, stableId, appId } = params.identity
     const baseKey = deviceKey(platform, stableId, appId)
-    const key = this.#assignKey(baseKey, params.processId)
+    const { key, replacedTwin } = this.#assignKey(baseKey, params.processId)
+    this.#remember(params.processId, key, replacedTwin ? this.#clock.now() : undefined)
     device.session = { key, baseKey, state: new DeviceState(params) }
     this.#devices.set(key, device)
-    this.#processKeys.set(params.processId, key)
     this.#logger.info(`${device.label} connected: ${appId} on ${platform}`)
 
     // The device cleared its enables when its last socket dropped (§5.3).
     for (const [domain, subscription] of this.#subscriptions.get(key) ?? []) {
       if (subscription.tools.size > 0) this.#ask(device, `${domain}.enable`)
     }
-    this.#broadcast({ method: 'Hub.deviceAdded', params: device.session.state.info(key), device: key })
+    this.#announceAdded(device)
+  }
+
+  /** The connected devices of one process under one identity, oldest connection first. */
+  #socketsOf(baseKey: string, processId: string): DevicePeer[] {
+    return [...this.#devices.values()].filter(
+      (device) => device.session?.baseKey === baseKey && device.session.state.hello.processId === processId,
+    )
+  }
+
+  #remember(processId: string, key: string, replacedAt?: number): void {
+    const entry = { key, replacedAt: replacedAt ?? this.#processes.get(processId)?.replacedAt }
+    this.#processes.delete(processId)
+    this.#processes.set(processId, entry)
+    const max = this.#options.maxRememberedProcesses ?? MAX_REMEMBERED_PROCESSES
+    for (const oldest of this.#processes.keys()) {
+      if (this.#processes.size <= max) break
+      this.#processes.delete(oldest)
+    }
   }
 
   /** The duplicate-key rule (§4.3). Replacing never involves two live apps, so they cannot flap. */
-  #assignKey(baseKey: string, processId: string): string {
+  #assignKey(baseKey: string, processId: string): { key: string; replacedTwin: boolean } {
     const siblings = [...this.#devices.values()].filter((device) => device.session?.baseKey === baseKey)
-    const remembered = this.#processKeys.get(processId)
+    const known = this.#processes.get(processId)
+    const remembered = known?.key
 
     // SPEC-GAP: §4.3 covers a different processId. A process has one socket (§5.1), so a new one from the
     // same process replaces its old one. Only once per heartbeat window: two snapshot copies of one
     // emulator could share a processId, and would otherwise replace each other forever.
-    const sameProcess = siblings.find((device) => device.session?.state.hello.processId === processId)
-    const replacedAt = this.#replacedAt.get(processId)
+    const sameProcess = this.#socketsOf(baseKey, processId).sort(
+      (a, b) => keyRank(a.session!.key) - keyRank(b.session!.key),
+    )[0]
     const window = this.#heartbeatIntervalMs * HEARTBEAT_MAX_MISSED_PONGS
-    const again = replacedAt !== undefined && this.#clock.now() - replacedAt < window
+    const again = known?.replacedAt !== undefined && this.#clock.now() - known.replacedAt < window
 
     const idle = siblings.filter((device) => device.missedPongs > 0)
     const stale =
@@ -558,11 +642,11 @@ class HubServer implements Hub {
       idle.find((device) => device.session?.key === remembered) ??
       idle[0]
     if (stale !== undefined) {
-      if (stale === sameProcess) this.#replacedAt.set(processId, this.#clock.now())
       const key = stale.session!.key
       this.#logger.info(`${stale.label} is replaced by a new connection`)
+      stale.replaced = true
       this.#terminate(stale)
-      return key
+      return { key, replacedTwin: stale === sameProcess }
     }
 
     let key = baseKey
@@ -571,12 +655,12 @@ class HubServer implements Hub {
     }
     for (let suffix = 2; this.#devices.has(key); suffix++) key = `${baseKey}#${suffix}`
     if (siblings.length > 0) {
-      this.#logger.warn(`two live devices report the same identity; the new one is ${key}`)
+      this.#logger.warn(`two live devices report the same identity (processId ${processId}); the new one is ${key}`)
     }
-    return key
+    return { key, replacedTwin: false }
   }
 
-  #onDeviceRequest(device: DevicePeer, message: RequestMessage): void {
+  #onDeviceRequest(device: DevicePeer, message: RequestMessage, text: string): void {
     const [domain] = split(message.method)
     if (domain === 'Hub') {
       this.#relay.discard(device, message.channels)
@@ -590,18 +674,16 @@ class HubServer implements Hub {
       device.fail(message.id, 'TargetUnavailable', `no tool serves ${domain}`)
       return
     }
-    this.#request(device, tool, message, DEVICE_REQUEST_TIMEOUT_MS)
+    this.#request(device, tool, message, text, DEVICE_REQUEST_TIMEOUT_MS)
   }
 
-  #onDeviceEvent(device: DevicePeer, message: EventMessage): void {
+  #onDeviceEvent(device: DevicePeer, message: EventMessage, text: string): void {
     const { key, state } = device.session!
     const [domain] = split(message.method)
     if (message.method === 'Device.hello') {
       this.#logger.warn(`${device.label} sent a second Device.hello; ignored`)
       return
     }
-    const outbound = { ...withoutAddress(message), device: key }
-
     let recipients: Iterable<ToolPeer>
     if (BROADCAST_DOMAINS.has(domain)) {
       if (!state.apply(message.method, message.params)) {
@@ -615,10 +697,12 @@ class HubServer implements Hub {
     const list = [...recipients]
     const priority = BROADCAST_DOMAINS.has(domain) ? 'reserved' : 'normal'
     if (!message.channels?.length) {
+      if (list.length === 0) return
+      const outbound = rewriteEnvelope(text, { device: key, target: undefined })
       for (const tool of list) {
         // Through the same queue as this device's replies, so a tool sees them in order.
-        if (device.chains.has(tool)) this.#forward(device, tool, outbound, () => {}, priority)
-        else tool.send(outbound, priority)
+        if (device.chains.has(tool)) this.#forward(device, tool, outbound, undefined, () => {}, priority)
+        else tool.sendText(outbound, priority)
       }
       return
     }
@@ -629,7 +713,17 @@ class HubServer implements Hub {
       this.#relay.discard(device, message.channels)
       return
     }
-    this.#forward(device, list[0]!, outbound, () => {}, priority)
+    const outbound = rewriteEnvelope(text, { device: key, target: undefined })
+    this.#forward(device, list[0]!, outbound, message.channels, () => {}, priority)
+  }
+
+  #announceAdded(device: DevicePeer): void {
+    const { key, state } = device.session!
+    this.#broadcast({ method: 'Hub.deviceAdded', params: state.info(key), device: key })
+  }
+
+  #announceRemoved(key: string): void {
+    this.#broadcast({ method: 'Hub.deviceRemoved', params: { deviceKey: key }, device: key })
   }
 
   #broadcast(event: EventMessage): void {
@@ -642,7 +736,7 @@ class HubServer implements Hub {
     const parsed = parseMessage(text)
     if (!parsed.ok) return this.#refuse(tool, text, parsed.errors, parsed.id)
     const { kind, message } = parsed.value
-    if (kind === 'response') return this.#onResponse(tool, message as ResponseMessage)
+    if (kind === 'response') return this.#onResponse(tool, message as ResponseMessage, text)
 
     const call = message as Omit<RequestMessage, 'id'> & { id?: number }
     const [domain, name] = split(call.method)
@@ -662,17 +756,17 @@ class HubServer implements Hub {
 
     if (name === 'enable') {
       if (device === undefined) return fail('TargetUnavailable', `no device ${call.device}`)
-      return this.#enable(tool, device, domain, call)
+      return this.#enable(tool, device, domain, call, text)
     }
     // A subscription outlives its device, so it can be dropped while the device is away.
-    if (name === 'disable') return this.#disable(tool, call.device, domain, call)
+    if (name === 'disable') return this.#disable(tool, call.device, domain, call, text)
     if (device === undefined) return fail('TargetUnavailable', `no device ${call.device}`)
 
     if (call.id === undefined) {
-      this.#forward(tool, device, withoutAddress(call), () => {})
+      this.#forward(tool, device, this.#readdress(tool, device, text), call.channels, () => {})
       return
     }
-    this.#request(tool, device, { ...call, id: call.id }, this.#timeoutFor(device, call.method))
+    this.#request(tool, device, call, text, this.#timeoutFor(device, call.method))
   }
 
   #onHubCall(tool: ToolPeer, call: { id?: number; method: string; params?: unknown }): void {
@@ -722,6 +816,7 @@ class HubServer implements Hub {
     device: DevicePeer,
     domain: string,
     call: Omit<RequestMessage, 'id'> & { id?: number },
+    text: string,
   ): void {
     const { key } = device.session!
     let domains = this.#subscriptions.get(key)
@@ -738,7 +833,7 @@ class HubServer implements Hub {
 
     const subscription: Subscription = { tools: new Set([tool]), waiting: [] }
     domains.set(domain, subscription)
-    this.#request(tool, device, { ...call, id: call.id }, this.#timeoutFor(device, call.method), (error) => {
+    this.#request(tool, device, call, text, this.#timeoutFor(device, call.method), (error) => {
       const waiting = subscription.waiting ?? []
       subscription.waiting = undefined
       for (const { tool: other, id } of waiting) {
@@ -749,8 +844,10 @@ class HubServer implements Hub {
       // Whoever was told it failed is not subscribed.
       subscription.tools.delete(tool)
       for (const { tool: other } of waiting) subscription.tools.delete(other)
-      if (domains.get(domain) !== subscription || subscription.tools.size > 0) return
-      domains.delete(domain)
+      // The device's key, and with it this subscription, may have moved since (see `#handOver`).
+      const current = this.#subscriptions.get(device.session!.key)
+      if (current?.get(domain) !== subscription || subscription.tools.size > 0) return
+      current.delete(domain)
       // A device that timed out may still have enabled it.
       if (error.code === 'Timeout' && !device.closed) this.#ask(device, `${domain}.disable`)
     })
@@ -761,6 +858,7 @@ class HubServer implements Hub {
     key: string,
     domain: string,
     call: Omit<RequestMessage, 'id'> & { id?: number },
+    text: string,
   ): void {
     const domains = this.#subscriptions.get(key)
     const subscription = domains?.get(domain)
@@ -768,7 +866,7 @@ class HubServer implements Hub {
     if (wasLast) domains!.delete(domain)
     const device = this.#devices.get(key)
     if (wasLast && device !== undefined) {
-      this.#request(tool, device, { ...call, id: call.id }, this.#timeoutFor(device, call.method))
+      this.#request(tool, device, call, text, this.#timeoutFor(device, call.method))
       return
     }
     this.#relay.discard(tool, call.channels)

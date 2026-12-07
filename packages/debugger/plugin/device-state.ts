@@ -80,6 +80,10 @@ export class DeviceState {
       // SPEC-GAP: §7.5 lists a `connected` field. The hub forgets a device when its socket closes, so it is
       // always true.
       connected: true,
+      model: identity.model,
+      osVersion: identity.osVersion,
+      ...(identity.simulatorUdid === undefined ? {} : { simulatorUdid: identity.simulatorUdid }),
+      ...(identity.avdName === undefined ? {} : { avdName: identity.avdName }),
       domains,
       targets: [...targets]
         .sort(([a], [b]) => a - b)

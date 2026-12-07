@@ -48,13 +48,17 @@ export class Peer {
     return this.role
   }
 
+  /** For the hub's own messages. Forwarded ones go through {@link sendText}, never through here (§7.4). */
+  send(message: object, priority: 'normal' | 'reserved' = 'normal'): boolean {
+    return this.sendText(JSON.stringify(message), priority)
+  }
+
   /**
    * Text has no flow control (§5.5), so the hub counts what the peer has not acknowledged and drops past
    * the bound. `reserved` messages may use the room above it. Returns false when the message was dropped.
    */
-  send(message: object, priority: 'normal' | 'reserved' = 'normal'): boolean {
+  sendText(text: string, priority: 'normal' | 'reserved' = 'normal'): boolean {
     if (this.closed) return false
-    const text = JSON.stringify(message)
     const bytes = Buffer.byteLength(text)
     const limit = this.maxQueuedBytes + (priority === 'reserved' ? RESERVED_QUEUE_BYTES : 0)
     if (this.#queued + bytes > limit) {
@@ -88,6 +92,8 @@ export class Peer {
 export class DevicePeer extends Peer {
   /** Set by a valid `Device.hello`. */
   session: { key: string; baseKey: string; state: DeviceState } | undefined
+  /** Set when a newer connection takes this one's key. */
+  replaced = false
 
   override get label(): string {
     if (this.session === undefined) return 'device'

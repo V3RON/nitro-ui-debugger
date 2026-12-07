@@ -1,7 +1,7 @@
 // Tool protocol: ids, timeouts, disconnects, announcements, enables and device requests (§5.3, §7.5).
 import { describe, expect, it } from 'bun:test'
 
-import { Client, connectDevice, connectTool, FakeClock, hubFixture, listDevices } from './harness'
+import { Client, connectDevice, connectTool, FakeClock, helloMessage, hubFixture, listDevices } from './harness'
 
 const replyTo = (device: Client, method: string) => device.next((m) => m.method === method, method)
 
@@ -87,6 +87,8 @@ describe('domain announcements', () => {
         platform: 'ios',
         appId: 'com.example.app',
         connected: true,
+        model: 'iPhone',
+        osVersion: '27.0',
         domains: [
           { name: 'Native', version: 2 },
           { name: 'Script', version: 1 },
@@ -120,6 +122,36 @@ describe('domain announcements', () => {
     expect(tool.received('Target.destroyed')).toHaveLength(1)
   })
 
+  // D-10: a dying runtime's removals go out at once, and a newer runtime can register before it is destroyed.
+  it('keeps a newer runtime\'s domain that arrives before the older runtime is destroyed', async () => {
+    const clock = new FakeClock()
+    const hub = await hubFixture({ clock })
+    const device = await connectDevice(hub)
+    const tool = await connectTool(hub)
+    const js = (method: string, generation: number, extra = {}) =>
+      device.send({ method, params: { target: 'js', generation, ...extra } })
+
+    js('Target.created', 1)
+    js('Device.domainAdded', 1, { name: 'Script', version: 1 })
+    js('Device.domainAdded', 1, { name: 'Gone', version: 1 })
+    device.send({ method: 'Device.domainRemoved', params: { name: 'Script' } })
+    device.send({ method: 'Device.domainRemoved', params: { name: 'Gone' } })
+    js('Target.created', 2)
+    js('Device.domainAdded', 2, { name: 'Script', version: 2 })
+    js('Target.destroyed', 1)
+    await device.sync()
+    await tool.sync()
+
+    const [listed] = await listDevices(tool)
+    expect(listed!.domains).toEqual([{ name: 'Script', version: 2 }])
+    expect(listed!.targets).toEqual([{ target: 'js', generation: 2, domains: [{ name: 'Script', version: 2 }] }])
+    // Still a JS domain.
+    const id = tool.request('Script.run', undefined, { device: device.key })
+    await replyTo(device, 'Script.run')
+    clock.advance(5_000)
+    expect((await tool.response(id)).error.code).toBe('Timeout')
+  })
+
   it('a JS domain times out after 5 s, a native one after 10 s, and late replies are dropped', async () => {
     const clock = new FakeClock()
     const hub = await hubFixture({ clock })
@@ -149,6 +181,39 @@ describe('domain announcements', () => {
     await device.sync()
     await tool.sync()
     expect(tool.all.filter((m) => m.id === script)).toHaveLength(1)
+  })
+})
+
+describe('device labels', () => {
+  it('reach tools in deviceAdded and listDevices, without the ones hello left out', async () => {
+    const hub = await hubFixture()
+    const tool = await connectTool(hub)
+    await connectDevice(hub, { stableId: 'sim', model: 'iPhone18,1', osVersion: '27.1', simulatorUdid: 'SIM-UDID' })
+    await connectDevice(hub, { stableId: 'emu', platform: 'android', model: 'sdk_gphone', avdName: 'Pixel_10' })
+    await connectDevice(hub, { stableId: 'phone' })
+
+    const labels = ({ model, osVersion, simulatorUdid, avdName }: Record<string, any>) => ({
+      model,
+      osVersion,
+      ...(simulatorUdid === undefined ? {} : { simulatorUdid }),
+      ...(avdName === undefined ? {} : { avdName }),
+    })
+    const expected = [
+      { model: 'iPhone18,1', osVersion: '27.1', simulatorUdid: 'SIM-UDID' },
+      { model: 'sdk_gphone', osVersion: '27.0', avdName: 'Pixel_10' },
+      { model: 'iPhone', osVersion: '27.0' },
+    ]
+    await tool.sync()
+    const added = tool.received('Hub.deviceAdded').map((m) => m.params)
+    const listed = await listDevices(tool)
+    for (const devices of [added, listed]) {
+      expect(devices.map(labels)).toStrictEqual(expected)
+      expect(devices.map((d) => ['simulatorUdid' in d, 'avdName' in d])).toEqual([
+        [true, false],
+        [false, true],
+        [false, false],
+      ])
+    }
   })
 })
 
@@ -251,7 +316,6 @@ describe('enable aggregation', () => {
 
     const again = await Client.connect(hub.url('/device'))
     answer(again)
-    const { helloMessage } = await import('./harness')
     again.send(helloMessage({ processId: 'app-1' }))
     await again.next((m) => m.method === 'Script.enable')
     await again.sync()
