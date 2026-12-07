@@ -62,3 +62,6 @@ Both sides notice a dead WebSocket in about 6 s. The device pings the hub at lea
 - T13 no longer edits `SPEC.md` or `docs/`; the orchestrator adds its doc lines after it merges.
 
 - Licence: MIT for the whole repository (user, 2026-12-07), `LICENSE` added in `ed22d94`; simlock code in `packages/link` keeps its own MIT notice.
+
+## D-17: One package for libraries (user, 2026-12-07)
+No separate client package. Libraries using the JS API or the new Swift and Kotlin APIs list `nitro-ui-debugger` as a peer dependency; the app installs it. Reason: the NitroUI CLI builds native code only for the app's direct dependencies, so a client package would still need installing by the app. The C header with `dlsym` stays for libraries that want no dependency. Task: T15.
