@@ -4,7 +4,7 @@ Last update: 2026-12-07. **Orchestration running.** Repo: https://github.com/V3R
 
 ## Next step
 
-Wave 2: T1, T2, T3 merged (wire + ABI frozen). T4 ‖ T7 implementing; T8 in review round 1. At the T4/T7 merges, wire T7's `BlobSink` to T4's blob helper. Then wave 3: T5 → T6 (devices, one at a time).
+Wave 2: T1, T2, T3 merged (wire + ABI frozen). T4 ‖ T7 implementing; T8 fix round 1. At the T4/T7 merges, wire T7's `BlobSink` to T4's blob helper. Then wave 3: T5 → T6 (devices, one at a time).
 
 ## Tasks
 
@@ -18,7 +18,7 @@ Wave 2: T1, T2, T3 merged (wire + ABI frozen). T4 ‖ T7 implementing; T8 in rev
 | T5 | blocked (T3, T4, T7) | | | | |
 | T6 | blocked (T3, T4, T7) | | | | |
 | T7 | implementing | task/T7-js | `wave2-T7-r0` | 0 | brief: briefs/T7.md |
-| T8 | in review | task/T8-plugin | `wave2-T8-r0`; reviewer `rev-T8-r1` | 1 | report in (432269c); 50 tests; real dev-server smoke run OK; open: simulatorUdid/avdName not in DeviceInfo |
+| T8 | fixing (round 1) | task/T8-fix1 (from task/T8-plugin) | `wave2-T8-r0`; reviewer `rev-T8-r1`; fixer `wave2-T8-r1fix` | 1 | CHANGES_REQUIRED (reviews/T8-r1.md): payload re-serialization, device labels (D-11, user OK) |
 | T9 | blocked (T5–T8) | | | | |
 | T10 | blocked (T9) | | | | |
 | T11 | blocked (T8 / T10) | | | | |
@@ -38,6 +38,7 @@ Wave 2: T1, T2, T3 merged (wire + ABI frozen). T4 ‖ T7 implementing; T8 in rev
 - **Third-party modules bind optionally** through `dlsym` and the C ABI (SPEC §8).
 - **Domains in v1 (user, 2026-12-07):** define only the foundation domains: `Device`, `Target`, `Hub`, plus `Log` and `Screenshot` for T9's end-to-end proof. Nothing else (no `Network`, `ViewTree` or extra built-ins); those names stay reserved only. T2's `Log.entry` / `Screenshot.capture` shapes accepted.
 - **JS `sendBlob` (user, 2026-12-07, D-9):** only inside a JS handler; returns the channel index for the reply.
+- **Device labels for tools (user, 2026-12-07, D-11):** `DeviceInfo` adds `model`, `osVersion`, `simulatorUdid?`, `avdName?`.
 - **Models:** implementer Sonnet 5.5 at effort high; reviewer Opus 5.5 at effort high.
 
 ## Open questions for the user

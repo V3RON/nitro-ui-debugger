@@ -368,7 +368,7 @@ The spike hub covered the device side of this [S-3, S-11]; tool sockets and rout
 
 - A tool connects to `/tool`. It may introduce itself with `Hub.hello { name }`, which is used in logs.
 - **Discovering devices:**
-  - `Hub.listDevices` returns `{ deviceKey, name, platform, appId, connected, domains, targets }[]`.
+  - `Hub.listDevices` returns `{ deviceKey, name, platform, appId, connected, model, osVersion, simulatorUdid?, avdName?, domains, targets }[]` (labels from `hello`, §4.3; D-11).
   - The hub pushes `Hub.deviceAdded`, `Hub.deviceRemoved` and every device's `Target.*` to every tool, with `device` set.
 - **Requests to a device** must carry `device`; without it the hub answers `InvalidParams`.
 - **Request ids.** The hub rewrites the request `id` to its own counter on that device's link and maps the response back to the tool's `id`. Several tools can therefore all send `id: 1` to one device. Responses from the device are matched only through this map.
