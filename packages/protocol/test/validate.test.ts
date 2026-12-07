@@ -49,6 +49,20 @@ describe('validateMessage', () => {
     expect(errorsOf(validateMessage(message)).join('\n')).toContain(error)
   })
 
+  test('keeps the id of a refused message so the caller can answer it', () => {
+    expect(validateMessage({ id: 4, method: 'A.b', result: 1 })).toMatchObject({ ok: false, id: 4 })
+    expect(validateMessage({ id: 4, error: { code: 'Nope', message: '' } })).toMatchObject({ ok: false, id: 4 })
+    expect(validateMessage({ id: 'x', method: 'A.b' })).not.toHaveProperty('id')
+  })
+
+  test('treats result: null next to an error as absent', () => {
+    const error = { code: 'MethodNotFound', message: 'no such domain' }
+    expect(validateMessage({ id: 2, result: null, error })).toEqual({
+      ok: true,
+      value: { kind: 'response', message: { id: 2, error } as never },
+    })
+  })
+
   test('reports every problem at once', () => {
     expect(errorsOf(validateMessage({ id: 'x', method: 'nope', device: 3 }))).toHaveLength(3)
   })
@@ -115,6 +129,8 @@ describe('validateHello', () => {
     [{ link: 3 }, { protocol: 1, link: 3 }],
     // A newer protocol may change the rest of the message.
     [{ protocol: 2, identity: undefined, domains: undefined }, { protocol: 2, link: 1 }],
+    // ...including dropping or renaming `link`.
+    [{ protocol: 2, link: undefined }, { protocol: 2, link: null }],
   ])('reports a version mismatch for %j', (changes, versionMismatch) => {
     const result = validateHello(hello(changes))
     expect(result).toMatchObject({ ok: false, versionMismatch })
@@ -122,8 +138,9 @@ describe('validateHello', () => {
   })
 
   test.each([
-    [{ protocol: '1' }, 'params.protocol and params.link must be numbers'],
-    [{ link: undefined }, 'params.protocol and params.link must be numbers'],
+    [{ protocol: '1' }, 'params.protocol must be a number'],
+    [{ link: undefined }, 'params.link must be a number'],
+    [{ domains: [{ name: 'Log', version: 1 }, { name: 'Log', version: 2 }] }, 'params.domains[1].name repeats Log'],
     [{ connectionId: '' }, 'params.connectionId'],
     [{ processId: 12 }, 'params.processId'],
     [{ identity: null }, 'params.identity must be an object'],

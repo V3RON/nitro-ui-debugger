@@ -98,7 +98,7 @@ export type DeviceRemovedParams = {
 // Log
 
 // SPEC-GAP: §5.3 reserves `Log` without a payload. Levels follow `console.*`; the message is preformatted text.
-export type LogLevel = 'debug' | 'log' | 'info' | 'warn' | 'error'
+export type LogLevel = 'trace' | 'debug' | 'log' | 'info' | 'warn' | 'error'
 
 export type LogEntryParams = {
   level: LogLevel

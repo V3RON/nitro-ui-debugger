@@ -14,6 +14,9 @@ import type { EventMessage, RequestMessage, ResponseMessage } from './messages'
 
 export type Validation<T> = { ok: true; value: T } | { ok: false; errors: string[] }
 
+/** A failed envelope check carries the message's `id` when it had a usable one, so the caller can reply or fail the pending request (§5.2, §7.5). */
+export type MessageValidation = { ok: true; value: ClassifiedMessage } | { ok: false; errors: string[]; id?: number }
+
 export type ClassifiedMessage =
   | { kind: 'request'; message: RequestMessage }
   | { kind: 'response'; message: ResponseMessage }
@@ -25,7 +28,7 @@ export type HelloValidation =
       ok: false
       errors: string[]
       /** Set when the versions differ: close with `CLOSE_VERSION_MISMATCH` and log these (§5.3). */
-      versionMismatch?: { protocol: number; link: number }
+      versionMismatch?: { protocol: number; link: number | null }
     }
 
 type JsonObject = Record<string, unknown>
@@ -45,7 +48,7 @@ function isMethodName(value: unknown): boolean {
  * Checks the envelope of an already parsed message (§5.2) and says which kind it is.
  * `params` and `result` stay unchecked: only their handler decodes them. Unknown fields are allowed.
  */
-export function validateMessage(value: unknown): Validation<ClassifiedMessage> {
+export function validateMessage(value: unknown): MessageValidation {
   if (!isObject(value)) return { ok: false, errors: ['message must be a JSON object'] }
 
   const errors: string[] = []
@@ -60,7 +63,8 @@ export function validateMessage(value: unknown): Validation<ClassifiedMessage> {
   // SPEC-GAP: §5.2 lists the fields of each kind but not what to do with another kind's. They are refused.
   if (kind === 'response') {
     if (value.params !== undefined) errors.push('params is not allowed in a response')
-    if (value.result !== undefined && value.error !== undefined) {
+    // `result: null` next to an error counts as absent: some JSON builders always write `result`.
+    if (value.result !== undefined && value.result !== null && value.error !== undefined) {
       errors.push('a response cannot have both result and error')
     }
   } else {
@@ -91,7 +95,13 @@ export function validateMessage(value: unknown): Validation<ClassifiedMessage> {
     if (!valid) errors.push('channels must be an array of channel ids')
   }
 
-  if (errors.length > 0) return { ok: false, errors }
+  if (errors.length > 0) {
+    return Number.isSafeInteger(value.id) ? { ok: false, errors, id: value.id as number } : { ok: false, errors }
+  }
+  if (kind === 'response' && value.result === null && value.error !== undefined) {
+    const { result: _ignored, ...rest } = value
+    return { ok: true, value: { kind, message: rest } as ClassifiedMessage }
+  }
   return { ok: true, value: { kind, message: value } as ClassifiedMessage }
 }
 
@@ -103,7 +113,7 @@ function exceedsJsonLimit(text: string): boolean {
 }
 
 /** Parses one text frame: size limit (§5.1), JSON, then {@link validateMessage}. */
-export function parseMessage(text: string): Validation<ClassifiedMessage> {
+export function parseMessage(text: string): MessageValidation {
   if (exceedsJsonLimit(text)) {
     return { ok: false, errors: [`message is larger than ${MAX_JSON_MESSAGE_BYTES} bytes`] }
   }
@@ -128,16 +138,18 @@ export function validateHello(value: unknown): HelloValidation {
   if (!isObject(params)) return { ok: false, errors: [...errors, 'params must be an object'] }
 
   // Versions come first: another version may change everything below.
+  // A different protocol is a mismatch whatever `link` holds: a newer protocol may drop or rename it.
   const { protocol, link } = params
-  if (typeof protocol === 'number' && typeof link === 'number') {
-    if (protocol !== PROTOCOL_VERSION || link !== LINK_VERSION) {
-      errors.push(
-        `version mismatch: protocol ${protocol}, link ${link}; expected protocol ${PROTOCOL_VERSION}, link ${LINK_VERSION}`,
-      )
-      return { ok: false, errors, versionMismatch: { protocol, link } }
-    }
-  } else {
-    errors.push('params.protocol and params.link must be numbers')
+  if (typeof protocol !== 'number') {
+    errors.push('params.protocol must be a number')
+  } else if (protocol !== PROTOCOL_VERSION || (typeof link === 'number' && link !== LINK_VERSION)) {
+    const linkSeen = typeof link === 'number' ? link : null
+    errors.push(
+      `version mismatch: protocol ${protocol}, link ${linkSeen}; expected protocol ${PROTOCOL_VERSION}, link ${LINK_VERSION}`,
+    )
+    return { ok: false, errors, versionMismatch: { protocol, link: linkSeen } }
+  } else if (typeof link !== 'number') {
+    errors.push('params.link must be a number')
   }
 
   const nonEmptyString = (object: JsonObject, key: string, path: string) => {
@@ -177,6 +189,7 @@ export function validateHello(value: unknown): HelloValidation {
   if (!Array.isArray(domains)) {
     errors.push('params.domains must be an array')
   } else {
+    const seen = new Set<string>()
     domains.forEach((domain: unknown, index) => {
       const path = `params.domains[${index}]`
       if (!isObject(domain)) {
@@ -185,6 +198,10 @@ export function validateHello(value: unknown): HelloValidation {
       }
       if (typeof domain.name !== 'string' || !DOMAIN_NAME_PATTERN.test(domain.name)) {
         errors.push(`${path}.name must be a domain name`)
+      } else if (seen.has(domain.name)) {
+        errors.push(`${path}.name repeats ${domain.name}: names are unique per device`)
+      } else {
+        seen.add(domain.name)
       }
       nonNegativeInteger(domain, 'version', path)
     })
