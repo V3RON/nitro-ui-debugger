@@ -28,6 +28,10 @@ class FakeSession {
   setEnabledListener(...args: unknown[]): void {
     this.calls.push(['setEnabledListener', ...args])
   }
+  /** Every HybridObject has it. */
+  dispose(): void {
+    this.calls.push(['dispose'])
+  }
 }
 
 mock.module('./DebugSession.nitro', () => ({ DebugSession: FakeSession }))
@@ -62,9 +66,11 @@ beforeEach(() => {
 describe('agent', () => {
   test('keeps one session per runtime and connects to the hub on the dev server host', async () => {
     await runAgent()
+    const session = global.__nitroUIDebuggerSession
     await runAgent()
     expect(created).toHaveLength(1)
-    expect(global.__nitroUIDebuggerSession).toBe(created[0])
+    expect(session).toBeDefined()
+    expect(global.__nitroUIDebuggerSession).toBe(session)
     // It ran twice: the native side ignores a URL it is already connected to.
     expect(connected).toEqual(['ws://192.168.1.4:9230/device', 'ws://192.168.1.4:9230/device'])
     expect(warnings).toEqual([])
@@ -98,6 +104,20 @@ describe('facade', () => {
       ['sendBlob', data],
       ['setEnabledListener', 'AppState', listener],
     ])
+  })
+})
+
+describe('getDebugSession', () => {
+  test('offers no way to dispose the native session, which only the end of the runtime may release', async () => {
+    const { getDebugSession } = await import('./index')
+    const session = getDebugSession()
+    expect(session).toBe(getDebugSession())
+    expect(created).toHaveLength(1)
+    expect('dispose' in session).toBe(false)
+    expect(Object.keys(session).sort()).toEqual(['emit', 'generation', 'registerDomain', 'sendBlob', 'setEnabledListener'])
+    // @ts-expect-error: not part of the type either
+    session.dispose?.()
+    expect(created[0]!.calls).toEqual([])
   })
 })
 
