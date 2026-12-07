@@ -4,7 +4,7 @@ Last update: 2026-12-07. **Orchestration running.** Repo: https://github.com/V3R
 
 ## Next step
 
-Wave 2: T1, T2, T3 merged (wire + ABI frozen). T4 ‖ T7 implementing; T8 fix round 1. At the T4/T7 merges, wire T7's `BlobSink` to T4's blob helper. Then wave 3: T5 → T6 (devices, one at a time).
+Wave 2: T1, T2, T3 merged (wire + ABI frozen). T4 implementing; T7 in review; T8 fix round 1. At the T4/T7 merges, wire T7's `BlobSink` to T4's blob helper. Then wave 3: T5 → T6 (devices, one at a time).
 
 ## Tasks
 
@@ -17,7 +17,7 @@ Wave 2: T1, T2, T3 merged (wire + ABI frozen). T4 ‖ T7 implementing; T8 fix ro
 | T4 | implementing | task/T4-link-cpp | `wave2-T4-r0` | 0 | brief: briefs/T4.md |
 | T5 | blocked (T3, T4, T7) | | | | |
 | T6 | blocked (T3, T4, T7) | | | | |
-| T7 | implementing | task/T7-js | `wave2-T7-r0` | 0 | brief: briefs/T7.md |
+| T7 | in review | task/T7-js | `wave2-T7-r0`; reviewer `rev-T7-r1` | 1 | report in (dabbdf9); 86 host tests clean; at merge: wire BlobSinkWiring.cpp to T4, merge package.json with T8, decide on old NitroDebugger.nitro.ts placeholder |
 | T8 | fixing (round 1) | task/T8-fix1 (from task/T8-plugin) | `wave2-T8-r0`; reviewer `rev-T8-r1`; fixer `wave2-T8-r1fix` | 1 | CHANGES_REQUIRED (reviews/T8-r1.md): payload re-serialization, device labels (D-11, user OK) |
 | T9 | blocked (T5–T8) | | | | |
 | T10 | blocked (T9) | | | | |
