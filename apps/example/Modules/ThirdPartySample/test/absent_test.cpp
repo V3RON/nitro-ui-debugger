@@ -1,5 +1,3 @@
-// The binding in a process without the debugger (the core is not linked in), and against tables the
-// test makes up, to see what it does with a debugger that is too old or refuses it.
 #include "SampleBinding.hpp"
 
 #include <cstddef>
@@ -25,7 +23,7 @@ namespace {
 std::mutex mutex;
 nd_handler_fn handler = nullptr;
 void* handlerUser = nullptr;
-int calls = 0; // of any function of a fake table
+int calls = 0;
 int listeners = 0;
 int registerResult = 0;
 std::vector<std::string> replies;
@@ -63,7 +61,6 @@ void reply(void* context, const char* result, const char* error) {
                     (error ? error : ""));
 }
 
-/** Sends a request in buffers that are gone as soon as the handler returns, as the ABI allows. */
 void send(uintptr_t context, const char* method, const char* params) {
   char* const methodCopy = strdup(method);
   char* const paramsCopy = strdup(params);
@@ -77,7 +74,7 @@ size_t replyCount() {
   return replies.size();
 }
 
-} // namespace
+}
 
 int main() {
   CHECK(dlsym(RTLD_DEFAULT, "nitro_debug_api_v1") == nullptr);
@@ -90,18 +87,17 @@ int main() {
   api.version = 0;
   CHECK(!thirdpartysample::bindSample(&api));
   api = table();
-  api.size = offsetof(nd_api_v1, set_enabled_listener); // one field short
+  api.size = offsetof(nd_api_v1, set_enabled_listener);
   CHECK(!thirdpartysample::bindSample(&api));
-  api.size = offsetof(nd_api_v1, unregister_domain); // a table that ends before it
+  api.size = offsetof(nd_api_v1, unregister_domain);
   CHECK(!thirdpartysample::bindSample(&api));
   CHECK(calls == 0);
 
   api = table();
-  registerResult = -1; // the name is taken
+  registerResult = -1;
   CHECK(!thirdpartysample::bindSample(&api));
   CHECK(listeners == 0);
 
-  // A newer table has more fields, which this module leaves alone.
   api = table();
   api.version = 2;
   api.size = sizeof(nd_api_v1) + 64;

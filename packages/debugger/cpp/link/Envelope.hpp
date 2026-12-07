@@ -1,5 +1,3 @@
-// The binary envelope, byte for byte packages/link/src/link/envelope.ts.
-// Wire format: [type u8][channel number u32 big-endian][payload].
 #pragma once
 
 #include <cstddef>
@@ -19,9 +17,7 @@ inline constexpr size_t kHeaderBytes = 5;
 enum class EnvelopeType : uint8_t { Open = 1, Data = 2, End = 3, Stop = 4, Credit = 5, Reset = 6 };
 enum class ResetReason : uint8_t { Aborted = 1, Stalled = 2, NotAccepted = 3, Invalid = 4 };
 
-/** A view into the frame it was parsed from. */
 struct Envelope {
-  /** The raw byte, which may be no EnvelopeType. */
   uint8_t type = 0;
   uint32_t number = 0;
   const uint8_t* payload = nullptr;
@@ -76,13 +72,11 @@ inline std::optional<uint32_t> parseCredit(const uint8_t* payload, size_t length
   return getU32(payload);
 }
 
-/** Only the first byte counts, as in envelope.ts. */
 inline std::optional<ResetReason> parseResetReason(const uint8_t* payload, size_t length) {
   if (length < 1 || payload[0] < 1 || payload[0] > 4) return std::nullopt;
   return static_cast<ResetReason>(payload[0]);
 }
 
-/** `[A-Za-z0-9-]{1,32}`. A byte above 0x7f never matches, as after UTF-8 decoding. */
 inline std::optional<std::string> parseChannelId(const uint8_t* payload, size_t length) {
   if (length < 1 || length > 32) return std::nullopt;
   for (size_t i = 0; i < length; i++) {
@@ -98,4 +92,4 @@ inline bool isChannelId(const std::string& id) {
   return parseChannelId(reinterpret_cast<const uint8_t*>(id.data()), id.size()).has_value();
 }
 
-} // namespace nitrodebugger::wire
+}

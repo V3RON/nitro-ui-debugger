@@ -1,5 +1,3 @@
-// golden.json holds vectors recorded from packages/link's envelope.ts, which must still match them.
-// The C++ test checks the same vectors against cpp/link/Envelope.hpp.
 import { expect, test } from "bun:test";
 
 import * as envelope from "../../../link/src/link/envelope.js";

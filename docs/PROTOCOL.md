@@ -75,15 +75,12 @@ The hub also sends every tool these events. All carry `device`.
   function apply({ method, params, device: key }: EventMessage): void {
     if (method === 'Hub.deviceAdded') add(params as DeviceInfo)
     else if (method === 'Hub.deviceRemoved') devices.delete((params as DeviceRemovedParams).deviceKey)
-    // Track domains by name. After a reload, the new runtime's `domainAdded` can arrive before the
-    // old runtime's `Target.destroyed`, so don't clear domains when a `Target.*` event arrives.
     else if (method === 'Device.domainAdded') devices.get(key!)?.domains.add((params as DomainAddedParams).name)
     else if (method === 'Device.domainRemoved') devices.get(key!)?.domains.delete((params as DomainRemovedParams).name)
     else return
     changed()
   }
 
-  // Listen first. The list covers every event sent before its reply, so replacing the map is safe.
   tool.onEvent(apply)
   const { result } = await tool.request('Hub.listDevices')
 ```
@@ -104,7 +101,6 @@ Enable a domain on a device with `<Domain>.enable`, and send `<Domain>.disable` 
 
 <!-- snippet: docs/examples/tool/cart-tool.ts -->
 ```ts
-// Events arrive only for domains you enabled, and only from that device.
 const stop = tool.onEvent((event) => {
   if (event.method === 'AcmeCart.changed' && event.device === device) console.log('changed', JSON.stringify(event.params))
 })
@@ -122,7 +118,6 @@ Send an event with `device`. Native modules that subscribed to the name receive 
 
 <!-- snippet: docs/examples/tool/client.ts -->
 ```ts
-    /** Sends an event to a device. Native modules there can subscribe to it. */
     emit(method: string, params: unknown, device: string) {
       send({ method, params, device })
     },
@@ -135,7 +130,6 @@ Claim a domain with `Hub.registerDomain` and `{ "name": "AcmeCatalog" }`. Reques
 <!-- snippet: docs/examples/tool/catalog-tool.ts -->
 ```ts
 await tool.serve('AcmeCatalog', (request) => {
-  // `request.device` says which device is asking.
   const { sku } = request.params as { sku: string }
   console.log(`lookup ${sku} for ${request.device}`)
   return { sku, price: prices[sku] ?? null }
@@ -152,7 +146,6 @@ export type RequestMessage = Address & {
   id: number
   method: MethodName
   params?: unknown
-  /** Link channel ids this message refers to; payloads use {@link ChannelRef}. */
   channels?: string[]
 }
 
@@ -221,7 +214,6 @@ With the link library, accept each channel as the message arrives:
 <!-- snippet: docs/examples/tool/client.ts -->
 ```ts
     const message = JSON.parse(text) as Message
-    // Accept channels here, as the message arrives. An unaccepted channel is reset after 30 s.
     const channels = (message.channels ?? []).map((id) => link.acceptChannel(id))
 ```
 
@@ -237,7 +229,6 @@ export async function readChannel(channel: LinkChannel): Promise<Uint8Array> {
     if (done) break
     chunks.push(value)
   }
-  // Leave `channel.writable` alone: the device already stopped it, so closing it would reject.
   return Buffer.concat(chunks)
 }
 ```

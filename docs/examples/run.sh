@@ -1,10 +1,4 @@
 #!/usr/bin/env bash
-# Checks everything the docs show; no app build, simulator or emulator. Needs `bun install` at the
-# repository root. Other folders are used read-only.
-#   - snippets match their files, and relative links resolve
-#   - the TypeScript examples: type check with TypeScript 5.9.3, then against a real hub
-#   - the C++ example: against a copy of nitro_debug.h, then run on the debugger's core
-#   - the sample libraries the library guide quotes, with their own checks (the JS one is checked above)
 set -euo pipefail
 
 examples="$(cd "$(dirname "$0")" && pwd)"
@@ -16,7 +10,6 @@ trap 'rm -rf "$build"' EXIT
 CXX="${CXX:-clang++}"
 flags=(-std=c++20 -Wall -Wextra -Werror)
 link=(-pthread)
-# Linux exports an executable's symbols to dlsym only on request.
 if [[ "$(uname)" == Linux ]]; then link+=(-rdynamic -ldl); fi
 
 echo "== snippets and links"
@@ -32,7 +25,6 @@ echo "== TypeScript examples: against a real hub"
 (cd "$repo" && bun test ./docs/examples/test)
 
 echo "== C++ example"
-# The header as a third party has it: its own copy, and nothing else of the debugger's.
 mkdir -p "$build/vendor/AcmeStorage"
 cp "$debugger/cpp/NitroDebugger/nitro_debug.h" "$build/vendor/AcmeStorage/"
 "$CXX" "${flags[@]}" -I"$build/vendor" -c "$examples/third-party/cpp/AcmeStorageDebugging.cpp" -o "$build/acme.o"

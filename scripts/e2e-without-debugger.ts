@@ -1,15 +1,3 @@
-// An app built without the debugger: the example, with the sample module that binds to it
-// optionally through the C header, on a simulator and an emulator. It launches, the module finds nothing and
-// says nothing, and the process is alive 10 s later.
-//
-//   bun scripts/e2e-without-debugger.ts [--ios | --android] [--skip-build] [--avd Pixel_8]
-//
-// For the run only it takes the debugger out of apps/example: from `app.json` `modules` and `package.json`
-// (the CLI links every direct dependency with a native module, listed or not), then `bun install`, and with it
-// the bundler plugin, the fixture, which an app without the debugger has no use for, and the two sample
-// libraries that peer-depend on the debugger (SampleSwiftKotlin and SampleJs). At the end the files and
-// bun.lock are put back and `bun install --frozen-lockfile` confirms it; copies are kept in
-// apps/example/.nitro/e2e/without-debugger should the run be killed.
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join, relative } from 'node:path'
 import { parseArgs } from 'node:util'
@@ -64,16 +52,13 @@ const ios = flags.ios || !flags.android
 const android = flags.android || !flags.ios
 
 const jsMarkers = ['DeviceCheck.echo', 'SampleJs.ping', '__nitroUIDebuggerSession', 'the debugger did not start']
-/** What the module logs when it finds the debugger; the control for reading the logs. */
 const registered = 'registered the Sample domain with the debugger'
 
 async function removeDebugger(): Promise<void> {
   const backups = join(cache, 'without-debugger')
   mkdirSync(backups, { recursive: true })
-  // Clean-ups run last first: the files go back, then the install and the generated wrappers follow them.
   defer('regenerate the native wrappers', () => run(['bunx', 'nitro-ui', 'prepare'], { cwd: app }))
   defer('bun install --frozen-lockfile', () => run(['bun', 'install', '--frozen-lockfile'], { cwd: repo }))
-  /** Puts `path` back at the end as it is now. */
   const keep = (path: string) => {
     const original = readFileSync(path, 'utf8')
     const name = relative(repo, path)
@@ -102,7 +87,6 @@ async function removeDebugger(): Promise<void> {
     for (const name of ['nitro-ui-debugger', 'app-sampleswiftkotlin', 'app-samplejs']) delete manifest.dependencies[name]
     return json(manifest)
   })
-  // Every line that loads the fixture or one of the two libraries.
   edit('src/index.tsx', (text) => {
     const loads = /debug\/fixture'\)|app-samplejs\/debug|app-sampleswiftkotlin|SampleSwiftKotlin\(\)/
     return text
@@ -155,7 +139,6 @@ async function iosRun(sim: Simulator, bare: string) {
       return `"${registered}"`
     })
     await terminateIOS(sim)
-    // The dev launcher's and the debugger's saved URLs go with the app.
     await run(['xcrun', 'simctl', 'uninstall', sim.udid, appId])
   } else skip('iOS control: no Debug app with the debugger kept')
 
@@ -243,7 +226,6 @@ await main(async () => {
       ? await requireArtifact(artifact('android', 'bare'))
       : await buildAndroid('bare')
 
-  // Without the plugin, this dev server serves the app and starts no hub.
   await DevServer.start()
   if (sim) await iosRun(sim, iosBare)
   if (android) await androidRun(apk)

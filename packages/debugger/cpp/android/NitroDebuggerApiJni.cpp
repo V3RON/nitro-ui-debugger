@@ -1,11 +1,5 @@
-// JNI between the Kotlin API (NitroDebug.kt) and cpp/api/NativeApi. As NitroDebuggerJni.cpp, nothing
-// references this object file, so android/nitro-ui.cmake forces each entry point.
-//
-// Threads: Kotlin calls in from any thread. Handlers and listeners are called back on the core's routing
-// thread, which is attached to the JVM there if it is not yet.
 #include "../core/nd_config.h"
 
-// `cpp/` is also compiled for iOS. ND_JNI_HOST_TEST builds it for a JDK (the sample's host test).
 #if (defined(__ANDROID__) || defined(ND_JNI_HOST_TEST)) && NITRO_DEBUGGER_ENABLED
 
 #include "../api/NativeApi.hpp"
@@ -26,29 +20,24 @@ using nitrodebugger::jni::clearException;
 using nitrodebugger::jni::toByteArray;
 using nitrodebugger::jni::toString;
 
-/** A Kotlin object and the one method native code calls on it. */
 struct Callback {
   JavaVM* vm;
   jobject object;
   jmethodID method;
 
-  /** Null, with a Java exception pending, if the object has no such method. */
   static std::shared_ptr<Callback> of(JNIEnv* env, jobject object, const char* method, const char* signature) {
-    // Looked up on the object's own class, here on a Java thread: a native thread sees only system classes.
     jclass type = env->GetObjectClass(object);
     jmethodID id = env->GetMethodID(type, method, signature);
     env->DeleteLocalRef(type);
     if (id == nullptr) return nullptr;
     JavaVM* vm = nullptr;
     env->GetJavaVM(&vm);
-    // The core drops a callback on whichever thread removes it.
     return std::shared_ptr<Callback>(new Callback{vm, env->NewGlobalRef(object), id}, [](Callback* callback) {
       if (JNIEnv* env = attachedEnv(callback->vm)) env->DeleteGlobalRef(callback->object);
       delete callback;
     });
   }
 
-  /** Runs `body` with a frame for its local references, and clears what Kotlin threw. */
   template <typename Body>
   void call(const Body& body) const {
     JNIEnv* env = attachedEnv(vm);
@@ -59,7 +48,7 @@ struct Callback {
   }
 };
 
-} // namespace
+}
 
 #define ND_API(type, name) extern "C" JNIEXPORT type JNICALL Java_com_margelo_nitro_app_nitrodebugger_NitroDebugNative_##name
 

@@ -26,7 +26,6 @@ Result Result::failure(ErrorCode code, std::string message) {
 }
 
 Result Result::failureFromText(std::string_view text) {
-  // The C ABI has one error string and no code, so the code is an optional prefix.
   for (auto code : {ErrorCode::TargetUnavailable, ErrorCode::MethodNotFound, ErrorCode::InvalidParams, ErrorCode::Timeout,
                     ErrorCode::Internal}) {
     const std::string prefix = std::string(errorCodeName(code)) + ": ";
@@ -35,6 +34,6 @@ Result Result::failureFromText(std::string_view text) {
   return failure(ErrorCode::Internal, std::string(text));
 }
 
-} // namespace nitrodebugger
+}
 
 #endif

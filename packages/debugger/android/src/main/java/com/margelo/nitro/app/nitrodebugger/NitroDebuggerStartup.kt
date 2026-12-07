@@ -13,31 +13,22 @@ import java.util.UUID
 
 internal const val LOG_TAG = "NitroDebugger"
 
-/**
- * How the debugger starts on Android: the first Activity of a debuggable app sets the
- * identity, installs the link and connects to the hub URL saved by an earlier run, before JS.
- */
 object NitroDebuggerStartup : NitroActivityInitializer {
-  /** Main thread only. */
   private var started = false
 
   override fun onCreate(activity: NitroActivity) {
-    // Kotlin is not compiled out like the native code, so a Release app stops here.
     if (activity.applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE == 0) return
-    // Called for each Activity; the debugger belongs to the process.
     if (started) return
     started = true
     try {
       start(activity.applicationContext)
     } catch (error: LinkageError) {
-      // A debuggable app whose native code was built without the debugger. Do not take the app down.
       Log.w(LOG_TAG, "not started: $error")
     }
   }
 
   private fun start(context: Context) {
     System.loadLibrary("NitroUIRuntime")
-    // Debug only, like everything past the check above.
     val preferences = context.getSharedPreferences("nitro-ui-debugger", Context.MODE_PRIVATE)
     NativeCore.nativeStart(
       context.packageName.utf8(),
@@ -45,17 +36,13 @@ object NitroDebuggerStartup : NitroActivityInitializer {
       deviceName(context).utf8(),
       Build.MODEL.utf8(),
       Build.VERSION.RELEASE.utf8(),
-      // Set by the emulator only; `ro.kernel.qemu.avd_name` is empty on API 36.
       systemProperty("ro.boot.qemu.avd_name")?.utf8(),
       android.os.Process.myPid(),
     )
-    // Before JS on a cold start. Queued first, so that a URL JS already asked for wins.
     HubSocket.start(preferences)
     NativeCore.nativeListen()
   }
 
-  // `ANDROID_ID` may be missing. The hub refuses an empty `stableId`, so an id of our own stands in,
-  // saved so the device key stays the same.
   @SuppressLint("HardwareIds")
   private fun stableId(context: Context, preferences: SharedPreferences): String {
     val androidId = Settings.Secure.getString(context.contentResolver, Settings.Secure.ANDROID_ID)
@@ -66,7 +53,6 @@ object NitroDebuggerStartup : NitroActivityInitializer {
     return created
   }
 
-  // The `name` the device reports: the user's name for it, else the model.
   private fun deviceName(context: Context): String =
     Settings.Global.getString(context.contentResolver, "device_name")?.takeIf { it.isNotEmpty() } ?: Build.MODEL
 
@@ -77,5 +63,4 @@ object NitroDebuggerStartup : NitroActivityInitializer {
   }.getOrNull()?.takeIf { it.isNotEmpty() }
 }
 
-/** Strings cross JNI as UTF-8 bytes: JNI's own conversion is "modified UTF-8", which has no emoji. */
 internal fun String.utf8(): ByteArray = toByteArray(Charsets.UTF_8)

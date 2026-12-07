@@ -1,11 +1,8 @@
-/** What the hub knows about one connected device's domains and runtimes. */
-
 import { DOMAIN_NAME_PATTERN } from 'nitro-ui-debugger-protocol'
 import type { DeviceInfo, DomainInfo, HelloParams } from 'nitro-ui-debugger-protocol'
 
 type Domain = {
   version: number
-  /** Set when a JS runtime owns the domain. */
   generation?: number
 }
 
@@ -23,7 +20,6 @@ export class DeviceState {
     return this.#domains.get(name)?.generation !== undefined
   }
 
-  /** Applies a `Device.*` or `Target.*` event. False if it announces something unreadable. */
   apply(method: string, params: unknown): boolean {
     if (!['Device.domainAdded', 'Device.domainRemoved', 'Target.created', 'Target.destroyed'].includes(method)) {
       return true
@@ -55,14 +51,12 @@ export class DeviceState {
       return true
     }
     if (target !== 'js' || !isGeneration(generation)) return false
-    // A known name with a new owner is a move.
     this.#domains.set(name, { version: version as number, generation })
     return true
   }
 
   info(deviceKey: string): DeviceInfo {
     const domains: DomainInfo[] = []
-    // A JS domain names its runtime even if no `Target.created` did.
     const targets = new Map<number, DomainInfo[]>([...this.#generations].map((generation) => [generation, []]))
     for (const [name, { version, generation }] of this.#domains) {
       domains.push({ name, version })
@@ -77,7 +71,6 @@ export class DeviceState {
       name: identity.name,
       platform: identity.platform,
       appId: identity.appId,
-      // The hub forgets a device when its socket closes, so `connected` is always true.
       connected: true,
       model: identity.model,
       osVersion: identity.osVersion,

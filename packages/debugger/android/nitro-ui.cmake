@@ -1,12 +1,5 @@
-# Included by the CLI's modules.cmake. Sources come from its glob over cpp/ (*.cpp only, so cpp/apple/
-# stays out); cpp/android/ guards itself.
-
-# Android defines neither DEBUG nor this, so say it (cpp/core/nd_config.h).
 target_compile_definitions(NitroDebugger PRIVATE "$<$<CONFIG:Debug>:NITRO_DEBUGGER_ENABLED=1>")
 
-# The module is a static library inside libNitroUIRuntime.so, and the linker drops object files nothing
-# references: JNI entry points, and code reached only through `dlsym`. Debug only, since
-# Release defines none of these.
 foreach(symbol
     nitro_debug_api_v1
     Java_com_margelo_nitro_app_nitrodebugger_NativeCore_nativeStart
@@ -16,7 +9,6 @@ foreach(symbol
     Java_com_margelo_nitro_app_nitrodebugger_NativeCore_nativeBinary
     Java_com_margelo_nitro_app_nitrodebugger_NativeCore_nativePong
     Java_com_margelo_nitro_app_nitrodebugger_NativeCore_nativeClosed
-    # The Kotlin API (NitroDebug.kt).
     Java_com_margelo_nitro_app_nitrodebugger_NitroDebugNative_nativeRegister
     Java_com_margelo_nitro_app_nitrodebugger_NitroDebugNative_nativeUnregister
     Java_com_margelo_nitro_app_nitrodebugger_NitroDebugNative_nativeEmit

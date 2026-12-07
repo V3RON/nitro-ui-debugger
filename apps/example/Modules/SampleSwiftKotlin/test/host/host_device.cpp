@@ -50,7 +50,6 @@ public:
   void sendText(std::string text) override { write("T " + text); }
   void sendBinary(std::vector<uint8_t> frame) override { write("B " + encode(frame)); }
   void close(uint16_t, const std::string&) override {}
-  // A pipe has no ping. Answered from the routing thread, as a transport may not call back inline.
   void sendPing(const std::string& payload) override {
     Core::shared().routingThread().post([connection = _connection, payload] {
       Core::shared().transportPong(connection, payload);
@@ -65,10 +64,10 @@ private:
   }
 
   std::mutex _mutex;
-  uint64_t _connection = 1; // the core's first
+  uint64_t _connection = 1;
 };
 
-} // namespace
+}
 
 void host_device_run(void) {
   Core& core = Core::shared();
@@ -92,7 +91,7 @@ void host_device_run(void) {
   }
   core.transportClosed(connection);
   core.routingThread().waitIdle();
-  std::_Exit(0); // the core and the sample's threads live as long as the process
+  std::_Exit(0);
 }
 
 #if defined(ND_JNI_HOST_TEST)

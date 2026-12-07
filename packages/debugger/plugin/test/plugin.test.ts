@@ -1,4 +1,3 @@
-// The plugin: when it runs, who starts the hub, and what it injects.
 import { describe, expect, it } from 'bun:test'
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -24,7 +23,6 @@ function recording() {
   return { started, dependencies }
 }
 
-/** Files under a temporary directory. */
 function project(files: Record<string, string>): string {
   const root = mkdtempSync(join(tmpdir(), 'ndbg-'))
   cleanup(() => rmSync(root, { recursive: true, force: true }))
@@ -57,7 +55,6 @@ describe('when the plugin runs', () => {
       ['bun'],
     ]) {
       const plugin = createDebuggerPlugin({}, { ...dependencies, argv })(context)
-      // A Debug native build still gets the agent.
       expect(plugin.transform).toBeDefined()
     }
     expect(started).toEqual([])
@@ -115,7 +112,6 @@ describe('injection', () => {
 
   it('adds the agent to the exact entry only, with its config, and runs it first', async () => {
     const { code, transformed } = await build({ port: 9555 }, (root) => join(root, 'app/src/index.ts'))
-    // Four modules are named like an entry; one is.
     expect(transformed).toHaveLength(1)
     expect(transformed[0]).toEndWith('/app/src/index.ts')
     expect(code.match(/agent runs/g)).toHaveLength(1)

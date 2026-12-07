@@ -74,7 +74,6 @@ describe("link byte channels: transfer", () => {
   it("20 MiB written to a channel arrives byte for byte at the accepted channel, each way at once, over the real WebSocket", async () => {
     const { gateway, worker } = await realLinks();
     const g = await gateway.openChannel({ signal: signal() });
-    // why: over a real socket the OPEN can take longer than settle()'s five turns to arrive.
     const w = await vi.waitFor(() => worker.acceptChannel(g.id));
     const total = 20 * MiB;
 
@@ -721,8 +720,6 @@ describe("link byte channels: the 64 channel limit", () => {
   it("the 65th openChannel rejects with closed when the connection closes", async () => {
     const pair = linkPair();
     await open64(pair);
-    // why: changed from simlock's `const next = expect(...).rejects...`. Bun's expect(promise).rejects
-    // blocks until the promise settles, so that form deadlocks before close() runs.
     const next = pair.gateway.openChannel({ signal: signal() }).then(() => undefined, (error: unknown) => error);
     await settle();
 
@@ -757,8 +754,6 @@ describe("link byte channels: the 64 channel limit", () => {
     const pair = linkPair();
     const open = await open64(pair);
     pair.gatewayEnd.hold();
-    // why: a held transport only refuses bulk messages once 256 KiB sit unsent, so fill it
-    // from another channel; this channel's END then waits behind it and is not yet written.
     void open[1]!.g.writable
       .getWriter()
       .write(pattern(0, MiB))

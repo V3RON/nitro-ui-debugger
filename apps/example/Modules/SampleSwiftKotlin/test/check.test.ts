@@ -1,5 +1,3 @@
-// The sample's Swift and Kotlin domains on this Mac, checked by tools/check.ts through a real hub.
-// test/run.sh builds the two "devices" and names their commands in the environment.
 import { describe, expect, it } from 'bun:test'
 import { join } from 'node:path'
 
@@ -7,7 +5,6 @@ import { cleanup, connectTool, hubFixture, type HubFixture } from '../../../../.
 
 const check = join(import.meta.dir, '../../ThirdPartySample/tools/check.ts')
 
-/** Runs a host device and relays its lines to the hub's `/device`, and the hub's frames back. */
 async function startDevice(fixture: HubFixture, command: string[]): Promise<void> {
   const child = Bun.spawn(command, { stdin: 'pipe', stdout: 'pipe', stderr: 'inherit' })
   const socket = new WebSocket(fixture.url('/device'))
@@ -56,7 +53,6 @@ describe('SampleSwiftKotlin on the host', () => {
       console.log(stdout.trimEnd())
       expect(stderr).toBe('')
       expect(code).toBe(0)
-      // The host's `Probe` handler throws, which has to reach the tool as the reply.
       const tool = await connectTool(fixture)
       const [info] = (await tool.call('Hub.listDevices')).result as { deviceKey: string }[]
       const reply = await tool.call('Probe.run', undefined, { device: info!.deviceKey })

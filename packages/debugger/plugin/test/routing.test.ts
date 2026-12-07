@@ -1,4 +1,3 @@
-// Tool protocol: ids, timeouts, disconnects, announcements, enables and device requests.
 import { describe, expect, it } from 'bun:test'
 
 import { Client, connectDevice, connectTool, FakeClock, helloMessage, hubFixture, listDevices } from './harness'
@@ -16,10 +15,8 @@ describe('requests to a device', () => {
     const first = await replyTo(device, 'Vendor.echo')
     const second = await replyTo(device, 'Vendor.echo')
     expect(first.id).not.toBe(second.id)
-    // `device` and `target` are between tools and the hub only.
     expect(Object.keys(first).sort()).toEqual(['id', 'method', 'params'])
 
-    // Replies in the other order.
     device.send({ id: second.id, result: { echo: second.params.from } })
     device.send({ id: first.id, result: { echo: first.params.from } })
     expect(await one.response(41)).toEqual({ id: 41, result: { echo: 'one' }, device: device.key })
@@ -50,7 +47,6 @@ describe('requests to a device', () => {
     tool.send({ id: 51, method: 'Vendor.big', params: 'x'.repeat(1024 * 1024), device: device.key })
     expect((await tool.response(51)).error.code).toBe('InvalidParams')
 
-    // An invalid reply fails the request it answers.
     const pending = tool.request('Vendor.echo', undefined, { device: device.key })
     const forwarded = await replyTo(device, 'Vendor.echo')
     device.send({ id: forwarded.id, result: 1, error: { code: 'Internal', message: 'both' } })
@@ -107,7 +103,6 @@ describe('domain announcements', () => {
       },
     ])
 
-    // A newer runtime takes over one name; the old runtime ends without removing the other.
     device.send({ method: 'Target.created', params: { target: 'js', generation: 2 } })
     device.send({ method: 'Device.domainAdded', params: { name: 'Moving', version: 3, target: 'js', generation: 2 } })
     device.send({ method: 'Target.destroyed', params: { target: 'js', generation: 1 } })
@@ -122,7 +117,6 @@ describe('domain announcements', () => {
     expect(tool.received('Target.destroyed')).toHaveLength(1)
   })
 
-  // A dying runtime's removals go out at once, and a newer runtime can register before it is destroyed.
   it('keeps a newer runtime\'s domain that arrives before the older runtime is destroyed', async () => {
     const clock = new FakeClock()
     const hub = await hubFixture({ clock })
@@ -145,7 +139,6 @@ describe('domain announcements', () => {
     const [listed] = await listDevices(tool)
     expect(listed!.domains).toEqual([{ name: 'Script', version: 2 }])
     expect(listed!.targets).toEqual([{ target: 'js', generation: 2, domains: [{ name: 'Script', version: 2 }] }])
-    // Still a JS domain.
     const id = tool.request('Script.run', undefined, { device: device.key })
     await replyTo(device, 'Script.run')
     clock.advance(5_000)
@@ -251,7 +244,6 @@ describe('enable aggregation', () => {
   async function setup() {
     const hub = await hubFixture()
     const device = await connectDevice(hub, { processId: 'app-1' })
-    // The fake device answers enables, as the native core does.
     const answer = (client: Client) => (client.onMessage = (m) => {
       if (m.id !== undefined && /\.(enable|disable)$/.test(m.method ?? '')) client.send({ id: m.id, result: {} })
     })
@@ -284,7 +276,6 @@ describe('enable aggregation', () => {
 
     expect((await two.call('Log.disable', undefined, { device: device.key })).result).toEqual({})
     expect(enables(device)).toEqual(['Log.enable', 'Log.disable'])
-    // Nobody subscribed: dropped. State events are not.
     device.send({ method: 'Log.entry', params: { level: 'log', message: 'nobody', timestamp: 3 } })
     device.send({ method: 'Target.created', params: { target: 'js', generation: 1 } })
     await device.sync()
@@ -309,7 +300,6 @@ describe('enable aggregation', () => {
   it('re-sends enables right after hello, including for a domain not registered yet', async () => {
     const { hub, device, answer, one, two } = await setup()
     await one.call('Log.enable', undefined, { device: device.key })
-    // A JS domain that no runtime has registered yet.
     await two.call('Script.enable', undefined, { device: device.key })
     await device.link.close()
     await one.next((m) => m.method === 'Hub.deviceRemoved')
@@ -369,7 +359,6 @@ describe('requests from a device', () => {
     const other = await connectTool(hub)
     expect((await other.call('Hub.registerDomain', { name: 'Vendor' })).error.code).toBe('InvalidParams')
 
-    // Both devices send id 77.
     one.send({ id: 77, method: 'Vendor.ask', params: { n: 1 } })
     two.send({ id: 77, method: 'Vendor.ask', params: { n: 2 } })
     const asked = [await replyTo(tool, 'Vendor.ask'), await replyTo(tool, 'Vendor.ask')]
@@ -381,7 +370,6 @@ describe('requests from a device', () => {
     expect(await one.response(77)).toEqual({ id: 77, result: { n: 1 } })
     expect(await two.response(77)).toEqual({ id: 77, result: { n: 2 } })
 
-    // The tool leaves with a request open.
     one.send({ id: 78, method: 'Vendor.ask' })
     await replyTo(tool, 'Vendor.ask')
     await tool.link.close()

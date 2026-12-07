@@ -9,21 +9,12 @@ export * from '#nitro/DebugSession'
  */
 export type DomainHandler = (method: string, params: string) => string
 
-/**
- * A `DomainHandler` as native code receives it: with its runtime's dispatcher, so native code makes the
- * call itself (`sendBlob` needs that). Nitrogen takes a custom type only without a call signature, hence
- * `Function`; `registerDomain` of the exported `DebugSession` (session.ts) takes the real signature.
- */
 export type NativeDomainHandler = CustomType<
   Function,
   'JsDomainHandler',
   { include: 'session/JsDomainHandler.hpp' }
 >
 
-/**
- * One JS runtime's side of the debugger. Its native destructor is how the debugger learns the runtime
- * ended, so keep one per runtime (`getDebugSession()`). In Release builds every method does nothing.
- */
 @iOS({ language: 'c++', implementation: { className: 'HybridDebugSession', include: '"session/HybridDebugSession.hpp"' } })
 @Android({
   language: 'c++',
@@ -33,10 +24,6 @@ export declare class DebugSession extends HybridObject {
   public constructor()
   /** Which runtime this is: 1 for the first, 2 after the first reload, and so on. 0 in Release. */
   readonly generation: number
-  /**
-   * Serves `<name>.*` requests. Throws if the name is invalid, reserved or taken, which includes a second
-   * registration by this runtime.
-   */
   registerDomain(name: string, handler: NativeDomainHandler): void
   /**
    * Sends the event `<domain>.<event>` with `json` as its params. Best effort: dropped while disconnected or
@@ -52,11 +39,6 @@ export declare class DebugSession extends HybridObject {
   sendBlob(data: ArrayBuffer): number
   /** Told when tools enable or disable `domain`; told at once if it is enabled already. One per domain. */
   setEnabledListener(domain: string, listener: (enabled: boolean) => void): void
-  /** Connects the native socket to a hub (no-op if already connected to it). */
   static connect(url: string): void
-  /**
-   * The native `Device.state` as JSON; `null` in Release or if native code is too busy to answer. It blocks
-   * the calling JS thread, which in NitroUI is the main thread, for up to 1 s: keep it out of UI code.
-   */
   static state(): string
 }

@@ -15,12 +15,11 @@ namespace {
 
 using nitrodebugger::NativeApi;
 
-/** Shares `user` between the copies of a callback, and releases it with the last one. */
 std::shared_ptr<void> owned(void* user, ndn_release_fn release) {
   return std::shared_ptr<void>(user, release);
 }
 
-} // namespace
+}
 
 bool ndn_register_domain(const char* domain, ndn_handler_fn handler, void* user, ndn_release_fn release) {
   auto context = owned(user, release);
@@ -63,7 +62,6 @@ void ndn_reply_failure(uint64_t reply, const char* message) {
 
 #else
 
-// Release: the API compiles and does nothing.
 bool ndn_register_domain(const char*, ndn_handler_fn, void* user, ndn_release_fn release) {
   release(user);
   return false;

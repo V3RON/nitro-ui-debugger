@@ -19,11 +19,6 @@
 namespace nitrodebugger {
 namespace {
 
-/**
- * A callback that can be removed from any thread. `kill` returns only when the
- * callback is not running elsewhere, which is what lets its owner free the data
- * behind it. Recursive, so a callback may remove itself.
- */
 template <typename Function>
 class Slot {
 public:
@@ -32,7 +27,6 @@ public:
   template <typename... Arguments>
   bool invoke(Arguments&&... arguments) {
     std::lock_guard lock(_mutex);
-    // Declared after the lock: if `kill` ran inside the call, the function is released before unlocking.
     const std::shared_ptr<Function> function = _function;
     if (!function) return false;
     (*function)(std::forward<Arguments>(arguments)...);
@@ -62,7 +56,7 @@ SlotPtr<Function> makeSlot(Function function) {
 
 struct Domain {
   int version = 1;
-  int generation = 0; // 0 for a native domain, otherwise the JS runtime
+  int generation = 0;
   SlotPtr<Handler> handler;
 };
 
@@ -76,23 +70,20 @@ struct JsEnabledListener {
   SlotPtr<EnabledListener> listener;
 };
 
-/** A live JS runtime and every callback it ever handed over, even ones a newer runtime replaced. */
 struct Runtime {
   std::vector<SlotPtr<Handler>> handlers;
   std::vector<SlotPtr<EnabledListener>> listeners;
 };
 
-/** A request from the hub that has not been answered. */
 struct Incoming {
   uint64_t connection = 0;
   std::string rawId;
-  int generation = 0; // of the JS domain serving it
+  int generation = 0;
 };
 
-/** A `call` that has not completed. */
 struct Call {
   Completion completion;
-  uint64_t connection = 0; // 0 for a call served on this device
+  uint64_t connection = 0;
   int generation = 0;
 };
 
@@ -101,7 +92,6 @@ struct MethodName {
   std::string name;
 };
 
-/** `Domain.name`, with a valid domain name before the first dot. */
 std::optional<MethodName> splitMethod(const std::string& method) {
   const size_t dot = method.find('.');
   if (dot == std::string::npos || dot + 1 == method.size()) return std::nullopt;
@@ -110,7 +100,6 @@ std::optional<MethodName> splitMethod(const std::string& method) {
   return name;
 }
 
-/** Domains the core or the hub answer for themselves. */
 bool isCoreDomain(const std::string& name) {
   return name == "Device" || name == "Target" || name == "Hub";
 }
@@ -118,8 +107,6 @@ bool isCoreDomain(const std::string& name) {
 bool isEnableMethod(const std::string& name) {
   return name == "enable" || name == "disable";
 }
-
-// ---- Announcements ----
 
 std::string domainAdded(const std::string& name, const Domain& domain) {
   json::Object params;
@@ -132,7 +119,6 @@ std::string domainRemoved(const std::string& name) {
   return json::event("Device.domainRemoved", json::Object().string("name", name).str());
 }
 
-/** `Target.created` or `Target.destroyed`. */
 std::string targetEvent(const char* method, int generation) {
   return json::event(method, json::Object().string("target", "js").number("generation", generation).str());
 }
@@ -151,7 +137,7 @@ std::string randomId() {
   return out;
 }
 
-} // namespace
+}
 
 bool isValidDomainName(const std::string& name) {
   const auto upper = [](char c) { return c >= 'A' && c <= 'Z'; };
@@ -167,7 +153,6 @@ struct Core::Impl : std::enable_shared_from_this<Core::Impl> {
   explicit Impl(Options options) : log(std::move(options.log)), processId(randomId()), thread(std::move(options.clock)) {}
 
   std::mutex mutex;
-  // Everything down to `processId` is guarded by `mutex`.
   std::function<void(const std::string&)> log;
   std::optional<Identity> identity;
   Connector connector;
@@ -175,7 +160,7 @@ struct Core::Impl : std::enable_shared_from_this<Core::Impl> {
   std::shared_ptr<LinkLayer> link;
 
   uint64_t lastConnection = 0;
-  uint64_t connection = 0; // 0 while disconnected
+  uint64_t connection = 0;
   std::shared_ptr<Transport> raw;
   std::shared_ptr<Transport> out;
   std::string url;
@@ -183,7 +168,7 @@ struct Core::Impl : std::enable_shared_from_this<Core::Impl> {
 
   std::map<std::string, Domain> domains;
   std::map<int, Subscription> subscriptions;
-  int64_t nextSubscription = 1; // wider than the ids, so it can pass INT_MAX and stay there
+  int64_t nextSubscription = 1;
   std::set<std::string> enabled;
   std::map<std::string, SlotPtr<EnabledListener>> enabledListeners;
   std::map<std::string, JsEnabledListener> jsEnabledListeners;
@@ -197,7 +182,6 @@ struct Core::Impl : std::enable_shared_from_this<Core::Impl> {
   int64_t nextCall = 1;
 
   const std::string processId;
-  // Last, so that it stops before the state its tasks use goes away.
   RoutingThread thread;
 
   void note(const std::string& message) {
@@ -216,8 +200,6 @@ struct Core::Impl : std::enable_shared_from_this<Core::Impl> {
   void sendLocked(std::string text) {
     if (out) out->sendText(std::move(text));
   }
-
-  // ---- Notifications ----
 
   void postEnabled(const SlotPtr<EnabledListener>& slot, bool value) {
     thread.post([this, slot, value] {
@@ -257,9 +239,6 @@ struct Core::Impl : std::enable_shared_from_this<Core::Impl> {
     }
   }
 
-  // ---- Connection ----
-
-  /** Forgets the current socket and returns it. */
   std::shared_ptr<Transport> detachLocked() {
     const uint64_t closed = connection;
     if (closed == 0) return nullptr;
@@ -268,13 +247,10 @@ struct Core::Impl : std::enable_shared_from_this<Core::Impl> {
     out = nullptr;
     url.clear();
     connectionId.clear();
-    // Their ids mean nothing on the next socket, so late replies find no entry.
     std::erase_if(incoming, [closed](const auto& entry) { return entry.second.connection == closed; });
-    // The hub's subscriber counts go with the socket; it enables again after the next hello.
     const std::set<std::string> wasEnabled = std::move(enabled);
     enabled.clear();
     for (const auto& domain : wasEnabled) notifyEnabledLocked(domain, false);
-    // Posted, so replies that arrived before the close are handled first.
     thread.post([this, closed, layer = link] {
       failCalls([closed](const Call& call) { return call.connection == closed; },
                 Result::failure(ErrorCode::TargetUnavailable, "disconnected before the reply"));
@@ -282,8 +258,6 @@ struct Core::Impl : std::enable_shared_from_this<Core::Impl> {
     });
     return transport;
   }
-
-  // ---- Requests ----
 
   Responder incomingResponder(uint64_t ticket) {
     return [weak = weak_from_this(), ticket](Result result) {
@@ -297,7 +271,6 @@ struct Core::Impl : std::enable_shared_from_this<Core::Impl> {
     };
   }
 
-  /** The response message, replaced by an error if the result cannot be sent. */
   std::string encodeResponse(const std::string& rawId, const Result& result) {
     if (result.ok() && !json::isValid(result.json)) {
       return json::response(rawId, Result::failure(ErrorCode::Internal, "the handler returned invalid JSON"));
@@ -314,7 +287,7 @@ struct Core::Impl : std::enable_shared_from_this<Core::Impl> {
     {
       std::lock_guard lock(mutex);
       auto found = incoming.find(ticket);
-      if (found == incoming.end()) return; // answered already, or the socket or runtime is gone
+      if (found == incoming.end()) return;
       request = std::move(found->second);
       incoming.erase(found);
     }
@@ -368,14 +341,12 @@ struct Core::Impl : std::enable_shared_from_this<Core::Impl> {
     for (auto& completion : failed) complete(std::move(completion), result);
   }
 
-  /** The link, if `connection` is the current socket. */
   std::shared_ptr<LinkLayer> linkFor(uint64_t from) {
     std::lock_guard lock(mutex);
     if (from == 0 || from != connection) return nullptr;
     return link;
   }
 
-  /** Runs a registered handler. Routing thread only. */
   void invokeHandler(const SlotPtr<Handler>& slot, const Request& request, const Responder& respond) {
     try {
       if (!slot->invoke(request, respond)) {
@@ -396,7 +367,6 @@ struct Core::Impl : std::enable_shared_from_this<Core::Impl> {
     return list;
   }
 
-  /** What a new socket must hear after `hello`: every live runtime, then its domains. */
   void sendRuntimesLocked() {
     for (const auto& [generation, runtime] : runtimes) {
       sendLocked(targetEvent("Target.created", generation));
@@ -406,7 +376,6 @@ struct Core::Impl : std::enable_shared_from_this<Core::Impl> {
     }
   }
 
-  // `Device.state` is diagnostic data with no fixed shape.
   Result deviceState() {
     std::lock_guard lock(mutex);
     std::vector<std::string> list;
@@ -430,7 +399,6 @@ struct Core::Impl : std::enable_shared_from_this<Core::Impl> {
                                .str());
   }
 
-  /** Enables are kept by name, registered or not: owners may come later. */
   Result setEnabled(const std::string& domain, bool value) {
     std::lock_guard lock(mutex);
     const bool changed = value ? enabled.insert(domain).second : enabled.erase(domain) > 0;
@@ -438,7 +406,6 @@ struct Core::Impl : std::enable_shared_from_this<Core::Impl> {
     return Result::success("{}");
   }
 
-  /** Routing thread only. */
   void handleRequest(uint64_t from, const json::Message& message, bool tooLarge) {
     uint64_t ticket = 0;
     {
@@ -448,7 +415,6 @@ struct Core::Impl : std::enable_shared_from_this<Core::Impl> {
       incoming.emplace(ticket, Incoming{from, *message.rawId, 0});
     }
     const Responder respond = incomingResponder(ticket);
-    // An oversized request is refused instead of left to time out.
     if (tooLarge) return respond(Result::failure(ErrorCode::InvalidParams, "the request is larger than 1 MiB"));
     const auto method = splitMethod(*message.method);
     if (!method) return respond(Result::failure(ErrorCode::MethodNotFound, "not a Domain.method: " + *message.method));
@@ -463,7 +429,6 @@ struct Core::Impl : std::enable_shared_from_this<Core::Impl> {
       std::lock_guard lock(mutex);
       if (auto found = domains.find(method->domain); found != domains.end()) {
         slot = found->second.handler;
-        // Set under the same lock, so runtimeDestroyed fails this request.
         if (auto entry = incoming.find(ticket); entry != incoming.end()) {
           entry->second.generation = found->second.generation;
         }
@@ -473,7 +438,6 @@ struct Core::Impl : std::enable_shared_from_this<Core::Impl> {
     invokeHandler(slot, Request{*message.method, message.params, message.channels, from}, respond);
   }
 
-  /** Routing thread only. */
   void handleResponse(uint64_t from, const json::Message& message, bool tooLarge) {
     {
       std::lock_guard lock(mutex);
@@ -484,7 +448,6 @@ struct Core::Impl : std::enable_shared_from_this<Core::Impl> {
     completeCall(message.id, Result{message.result, message.error, message.channels});
   }
 
-  /** Routing thread only. */
   void route(uint64_t from, const std::string& text) {
     const auto message = json::parseMessage(text);
     if (!message) return note("ignored a text frame that is not a message");
@@ -495,7 +458,6 @@ struct Core::Impl : std::enable_shared_from_this<Core::Impl> {
     deliverEvent(*message->method, message->params);
   }
 
-  /** Routing thread only: the local half of `call`. */
   void serveCall(int64_t id, const Request& request, const MethodName& method) {
     const Responder respond = callResponder(id);
     SlotPtr<Handler> slot;
@@ -512,10 +474,7 @@ struct Core::Impl : std::enable_shared_from_this<Core::Impl> {
     invokeHandler(slot, request, respond);
   }
 
-  // ---- Registry ----
-
   bool registerDomain(const std::string& name, int version, int generation, Handler handler) {
-    // The hub refuses a negative version, and with it the whole device.
     if (!handler || version < 0 || !isValidDomainName(name)) return false;
     if (generation == 0 ? isCoreDomain(name) : isReservedDomainName(name)) return false;
     SlotPtr<Handler> replaced;
@@ -524,7 +483,6 @@ struct Core::Impl : std::enable_shared_from_this<Core::Impl> {
       if (generation != 0 && !runtimes.contains(generation)) return false;
       auto found = domains.find(name);
       if (found != domains.end()) {
-        // A new runtime may take over a name before the old one is destroyed.
         const int owner = found->second.generation;
         if (owner == 0 || generation == 0 || owner >= generation) return false;
         replaced = found->second.handler;
@@ -532,7 +490,6 @@ struct Core::Impl : std::enable_shared_from_this<Core::Impl> {
       const auto slot = makeSlot(std::move(handler));
       const Domain& added = domains[name] = Domain{version, generation, slot};
       if (generation != 0) runtimes[generation].handlers.push_back(slot);
-      // Under the lock that changes the registry, so the hub hears changes in the order they happen.
       sendLocked(domainAdded(name, added));
     }
     if (replaced) replaced->kill();
@@ -541,9 +498,6 @@ struct Core::Impl : std::enable_shared_from_this<Core::Impl> {
 
   bool emit(int generation, const std::string& domain, const std::string& event,
             const std::optional<std::string>& params, const std::vector<std::string>& channels) {
-    // `Device`, `Target` and `Hub` events change what the hub knows; only the core sends them.
-    // Whether to emit for a domain nobody enabled is the owner's choice (is_enabled): the core filters
-    // nothing and the hub drops events without subscribers.
     if (!isValidDomainName(domain) || isCoreDomain(domain) || event.empty()) return false;
     {
       std::lock_guard lock(mutex);
@@ -646,7 +600,6 @@ uint64_t Core::transportOpened(std::shared_ptr<Transport> transport, const std::
   std::shared_ptr<Transport> out = link ? link->connected(connection, transport) : transport;
   std::shared_ptr<Transport> previous;
   {
-    // hello goes out under the lock that publishes the connection, so nothing can precede it.
     std::lock_guard lock(impl.mutex);
     previous = impl.detachLocked();
     impl.connection = connection;
@@ -751,7 +704,6 @@ bool Core::emit(const std::string& domain, const std::string& event, const std::
 }
 
 int Core::subscribe(const std::string& event, EventListener listener) {
-  // Subscribers get events from the hub, not those other modules emit here.
   if (!listener || !splitMethod(event)) return -1;
   std::lock_guard lock(_impl->mutex);
   if (_impl->nextSubscription > INT_MAX) return -1;
@@ -790,7 +742,6 @@ void Core::call(const std::string& method, const std::optional<std::string>& par
 
   std::unique_lock lock(impl.mutex);
   const bool local = impl.domains.contains(name->domain);
-  // Enables are counted by the hub, so another module on this device cannot change them.
   if (local && isEnableMethod(name->name)) {
     lock.unlock();
     return impl.complete(std::move(completion),
@@ -836,7 +787,6 @@ void Core::setEnabledListener(const std::string& domain, EnabledListener listene
     if (listener) {
       auto slot = makeSlot(std::move(listener));
       _impl->enabledListeners.emplace(domain, slot);
-      // A late listener is told the current state.
       if (_impl->enabled.contains(domain)) _impl->postEnabled(slot, true);
     }
   }
@@ -854,7 +804,7 @@ int Core::runtimeCreated() {
 void Core::runtimeDestroyed(int generation) {
   Impl& impl = *_impl;
   Runtime dying;
-  uint64_t toldOn = 0; // the socket that heard the domains leave
+  uint64_t toldOn = 0;
   {
     std::lock_guard lock(impl.mutex);
     auto found = impl.runtimes.find(generation);
@@ -862,8 +812,6 @@ void Core::runtimeDestroyed(int generation) {
     dying = std::move(found->second);
     impl.runtimes.erase(found);
     toldOn = impl.connection;
-    // Announced now, not after the wait below: a newer runtime may register the same name meanwhile,
-    // and its domainAdded must come second. Names that already moved to a newer runtime stay.
     for (auto it = impl.domains.begin(); it != impl.domains.end();) {
       if (it->second.generation == generation) {
         impl.sendLocked(domainRemoved(it->first));
@@ -875,7 +823,6 @@ void Core::runtimeDestroyed(int generation) {
     std::erase_if(impl.jsEnabledListeners,
                   [generation](const auto& entry) { return entry.second.generation == generation; });
   }
-  // First of all, drop the callbacks into the dying runtime.
   for (const auto& handler : dying.handlers) handler->kill();
   for (const auto& listener : dying.listeners) listener->kill();
 
@@ -890,7 +837,6 @@ void Core::runtimeDestroyed(int generation) {
         ++it;
       }
     }
-    // A socket opened since then never heard of this runtime.
     if (impl.connection == toldOn) impl.sendLocked(targetEvent("Target.destroyed", generation));
   }
   impl.failCalls([generation](const Call& call) { return call.generation == generation; }, gone);
@@ -913,7 +859,6 @@ void Core::setJsEnabledListener(int generation, const std::string& domain, Enabl
     std::lock_guard lock(_impl->mutex);
     if (!_impl->runtimes.contains(generation)) return;
     if (auto found = _impl->jsEnabledListeners.find(domain); found != _impl->jsEnabledListeners.end()) {
-      // An older runtime may not take a name's listener from a newer one, as with registerJsDomain.
       if (found->second.generation > generation) return;
       replaced = found->second.listener;
       _impl->jsEnabledListeners.erase(found);
@@ -928,6 +873,6 @@ void Core::setJsEnabledListener(int generation, const std::string& domain, Enabl
   if (replaced) replaced->kill();
 }
 
-} // namespace nitrodebugger
+}
 
 #endif

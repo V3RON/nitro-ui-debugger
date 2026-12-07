@@ -1,18 +1,12 @@
-// The runtime's one DebugSession, shared by the agent and the facade.
 import { DebugSession as NativeDebugSession, type DomainHandler, type NativeDomainHandler } from './DebugSession.nitro'
 
-/**
- * The session of this JS runtime (see `DebugSession.nitro.ts` for each member). It leaves out the native
- * object's `dispose()`: that would tell tools the runtime ended while it is still running.
- */
+/** The debugger session of this JS runtime. */
 export type DebugSession = Pick<NativeDebugSession, 'generation' | 'emit' | 'sendBlob' | 'setEnabledListener'> & {
   registerDomain(name: string, handler: DomainHandler): void
 }
 
-// A global, so that two copies of this module in one runtime still share one session.
 const key = '__nitroUIDebuggerSession'
 
-/** A plain object over the native one, which only these closures can reach. */
 function createSession(): DebugSession {
   const native = new NativeDebugSession()
   return {
@@ -29,7 +23,6 @@ function createSession(): DebugSession {
 /** The one `DebugSession` of this JS runtime, created on first use and kept alive on `globalThis`. */
 export function getDebugSession(): DebugSession {
   const holder = globalThis as { [key]?: DebugSession }
-  // A second session would look like a second runtime to tools.
   return (holder[key] ??= createSession())
 }
 

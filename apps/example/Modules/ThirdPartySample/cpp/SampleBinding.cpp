@@ -1,5 +1,3 @@
-// The portable half of the binding. +load can run before this image's C++ static initializers, so
-// nothing here has a namespace-scope object that needs one.
 #include "SampleBinding.hpp"
 
 #include <chrono>
@@ -27,7 +25,6 @@
 namespace thirdpartysample {
 namespace {
 
-// A real library prefixes its domain with its vendor name. This sample is plainly `Sample`.
 constexpr const char* kDomain = "Sample";
 constexpr std::chrono::milliseconds kLaterDelay{200};
 constexpr std::chrono::milliseconds kTickInterval{1000};
@@ -42,11 +39,6 @@ void log(const char* message) {
 #endif
 }
 
-/**
- * Runs tasks later on a thread of its own, so no callback waits on the debugger's routing thread.
- * The thread starts with the first task: an app without the debugger never has it.
- * Never destroyed once started.
- */
 class Timer {
 public:
   void after(std::chrono::milliseconds delay, std::function<void()> task) {
@@ -88,21 +80,18 @@ private:
   bool _started = false;
 };
 
-/** The `user` of every callback. It lives as long as the registration: the whole process. */
 struct Sample {
   explicit Sample(const nd_api_v1* table) : api(table) {}
 
   const nd_api_v1* const api;
   Timer timer;
   std::mutex mutex;
-  // Guarded by `mutex`.
-  uint64_t epoch = 0; // changes with every enable and disable, which ends the ticks of earlier ones
-  uint64_t ticks = 0; // sent so far
+  uint64_t epoch = 0;
+  uint64_t ticks = 0;
 };
 
 void scheduleTick(Sample* sample, uint64_t epoch) {
   sample->timer.after(kTickInterval, [sample, epoch] {
-    // The enabled listener may still be queued behind other work on the routing thread.
     const bool enabled = sample->api->is_enabled(kDomain) != 0;
     uint64_t seq = 0;
     {
@@ -128,25 +117,20 @@ void onEnabled(void* user, int enabled) {
   if (enabled != 0) scheduleTick(sample, epoch);
 }
 
-/** A request waiting for the hub. */
 struct Pending {
   nd_reply_fn reply;
   void* context;
 };
 
-// Runs exactly once. Success has the hub's `{"now":…}` and no error; failure has `<Code>: <text>`,
-// which `reply` takes as it is.
 void onHubTime(void* user, const char* result, const char* error) {
   const std::unique_ptr<Pending> pending(static_cast<Pending*>(user));
   pending->reply(pending->context, result, error);
 }
 
-/** `head`, an open object, closed after the echoed params. */
 std::string withEcho(const char* head, const char* params) {
   return std::string(head) + ",\"echo\":" + params + "}";
 }
 
-// `method` and `params` are only valid until this returns, so what is used later is copied.
 void handle(void* user, const char* method, const char* params, nd_reply_fn reply, void* context) {
   auto* sample = static_cast<Sample*>(user);
   if (std::strcmp(method, "Sample.ping") == 0) {
@@ -163,24 +147,22 @@ void handle(void* user, const char* method, const char* params, nd_reply_fn repl
   }
 }
 
-/** Whether the table has every field this module calls. Later versions only append. */
 bool isUsable(const nd_api_v1* api) {
   constexpr size_t needed = offsetof(nd_api_v1, set_enabled_listener) + sizeof(nd_api_v1::set_enabled_listener);
   return api != nullptr && api->version >= 1 && api->size >= needed;
 }
 
-} // namespace
+}
 
 const nd_api_v1* findDebuggerApi() {
   constexpr const char* name = "nitro_debug_api_v1";
   void* symbol = dlsym(RTLD_DEFAULT, name);
   if (symbol == nullptr) {
-    // Every module of an app is linked into one image; look in the one this code is in.
     Dl_info info{};
     if (dladdr(reinterpret_cast<const void*>(&findDebuggerApi), &info) != 0 && info.dli_fname != nullptr) {
       if (void* image = dlopen(info.dli_fname, RTLD_NOW | RTLD_NOLOAD)) {
         symbol = dlsym(image, name);
-        dlclose(image); // gives back the reference RTLD_NOLOAD took; the image stays loaded
+        dlclose(image);
       }
     }
   }
@@ -196,13 +178,13 @@ bool bindSample(const nd_api_v1* api) {
   return true;
 }
 
-} // namespace thirdpartysample
+}
 
 extern "C" void third_party_sample_bind(void) {
   static std::once_flag once;
   std::call_once(once, [] {
     const nd_api_v1* api = thirdpartysample::findDebuggerApi();
-    if (api == nullptr) return; // an app without the debugger, or a Release build
+    if (api == nullptr) return;
     thirdpartysample::log(thirdpartysample::bindSample(api) ? "registered the Sample domain with the debugger"
                                                             : "the debugger did not accept the Sample domain");
   });

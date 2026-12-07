@@ -1,5 +1,3 @@
-// tools/check.ts against a real hub: with a fake device on packages/link, which can also misbehave,
-// and with the module's real native binding (when test/run.sh has built it).
 import { describe, expect, it } from 'bun:test'
 import { join } from 'node:path'
 
@@ -25,7 +23,6 @@ async function fakeDevice(fixture: HubFixture, fault?: Fault, udid = UDID): Prom
   const reply = (id: number, result: unknown) => device.send({ id, result })
 
   device.onMessage = ({ id, method, params }: Json) => {
-    // Replies to this device's own calls have no method.
     if (method === undefined || id === undefined) return
     const echo = fault === 'wrong-echo' ? null : (params ?? null)
     if (method === 'Sample.ping') reply(id, { pong: true, echo })

@@ -1,6 +1,3 @@
-// All state lives on one serial queue, which is also the session's delegate queue. The core and the
-// link only ever dispatch onto it, so no lock is held anywhere near a call into the core
-// (the lock-order rule of core/Transport.hpp).
 #include "../core/nd_config.h"
 #include <TargetConditionals.h>
 
@@ -19,24 +16,18 @@
 #include <utility>
 #include <vector>
 
-/** Debug only, like everything here. */
 static NSString* const kSavedHubURLKey = @"NitroDebuggerHubURL";
 static const int64_t kRetryDelaySeconds = 2;
-// The time limit for one attempt. As on Android, it covers resolving, connecting and upgrading.
 static const int64_t kAttemptSeconds = 5;
 
-/** One task, from `resume` until it is dropped. Only touched on the socket's queue. */
 @interface NitroDebuggerConnection : NSObject {
  @public
   NSURLSessionWebSocketTask* _task;
   NSString* _url;
-  /** The core's id of this socket; 0 until it opens. */
   uint64_t _connection;
   BOOL _closed;
-  /** Messages handed to the task, and how many of those it has written. */
   uint64_t _started;
   uint64_t _completed;
-  /** For each ping asked for and not sent yet: the messages that have to be written first. */
   std::deque<uint64_t> _pings;
 }
 @end
@@ -52,7 +43,6 @@ static const int64_t kAttemptSeconds = 5;
 
 namespace {
 
-/** What the core, and the link in front of it, write to. */
 class SocketTransport final : public nitrodebugger::Transport {
 public:
   SocketTransport(NitroDebuggerSocket* socket, NitroDebuggerConnection* connection)
@@ -61,7 +51,6 @@ public:
   void sendText(std::string text) override {
     @autoreleasepool {
       NSString* string = [[NSString alloc] initWithBytes:text.data() length:text.size() encoding:NSUTF8StringEncoding];
-      // The core validates what it sends, so this is not expected; a nil string would throw.
       if (string == nil) return;
       [_socket sendMessage:[[NSURLSessionWebSocketMessage alloc] initWithString:string] on:_connection];
     }
@@ -80,8 +69,7 @@ public:
     }
   }
 
-  // `sendPing(pongReceiveHandler:)` has no payload, so a pong only says the ping arrived.
-  void sendPing(const std::string& /*payload*/) override { [_socket pingOn:_connection]; }
+  void sendPing(const std::string&) override { [_socket pingOn:_connection]; }
   bool pingCarriesPayload() const override { return false; }
 
 private:
@@ -89,7 +77,6 @@ private:
   NitroDebuggerConnection* const _connection;
 };
 
-/** The URL if a WebSocket task takes it; anything else would make the session throw. */
 NSURL* webSocketURL(NSString* string) {
   NSURL* url = [NSURL URLWithString:string];
   NSString* scheme = url.scheme.lowercaseString;
@@ -97,19 +84,15 @@ NSURL* webSocketURL(NSString* string) {
   return url;
 }
 
-} // namespace
+}
 
 @implementation NitroDebuggerSocket {
   nitrodebugger::Core* _core;
   dispatch_queue_t _queue;
   NSURLSession* _session;
-  /** Where to be connected; nil until someone says. */
   NSString* _url;
-  /** The socket that is connecting or open; nil between retries. */
   NitroDebuggerConnection* _current;
-  /** Counts retries scheduled and sockets opened, so that a stale retry does nothing. */
   uint64_t _retry;
-  /** The last failure logged, so an absent hub is not reported every 2 s. */
   NSString* _lastFailure;
 }
 
@@ -148,7 +131,6 @@ NSURL* webSocketURL(NSString* string) {
     [self log:[NSString stringWithFormat:@"not a WebSocket URL: %@", url]];
     return;
   }
-  // Already open or on its way there. Every reload asks again.
   if ([url isEqualToString:_url] && _current != nil) return;
   [NSUserDefaults.standardUserDefaults setObject:url forKey:kSavedHubURLKey];
   _url = [url copy];
@@ -162,11 +144,9 @@ NSURL* webSocketURL(NSString* string) {
   NitroDebuggerConnection* connection = [NitroDebuggerConnection new];
   connection->_url = _url;
   connection->_task = [_session webSocketTaskWithURL:webSocketURL(_url)];
-  // Anything larger fails the receive, which closes the socket with 1009.
   connection->_task.maximumMessageSize = nitrodebugger::kMaxFrameBytes;
   _current = connection;
   [connection->_task resume];
-  // The session's own timeout is 60 s, and no retry is due while an attempt is pending.
   dispatch_after(dispatch_time(DISPATCH_TIME_NOW, kAttemptSeconds * NSEC_PER_SEC), _queue, ^{
     if (self->_current != connection || connection->_connection != 0) return;
     [self lost:connection
@@ -176,7 +156,6 @@ NSURL* webSocketURL(NSString* string) {
   });
 }
 
-/** Closes a socket and tells the core. Does not reconnect. */
 - (void)drop:(NitroDebuggerConnection*)connection
         code:(NSURLSessionWebSocketCloseCode)code
       reason:(NSString*)reason {
@@ -185,11 +164,9 @@ NSURL* webSocketURL(NSString* string) {
   connection->_pings.clear();
   [connection->_task cancelWithCloseCode:code reason:[reason dataUsingEncoding:NSUTF8StringEncoding]];
   if (_current == connection) _current = nil;
-  // Releases the core's hold on the transport, and the link's.
   if (connection->_connection != 0) _core->transportClosed(connection->_connection);
 }
 
-/** A socket ended on its own: try again in 2 s. */
 - (void)lost:(NitroDebuggerConnection*)connection
         code:(NSURLSessionWebSocketCloseCode)code
       reason:(NSString*)reason
@@ -223,11 +200,8 @@ NSURL* webSocketURL(NSString* string) {
   return error.localizedDescription ?: @"the socket completed";
 }
 
-// ---- Transport ----
-
 - (void)sendMessage:(NSURLSessionWebSocketMessage*)message on:(NitroDebuggerConnection*)connection {
   dispatch_async(_queue, ^{
-    // The link keeps writing until the core has heard of the close.
     if (connection->_closed) return;
     connection->_started++;
     [connection->_task sendMessage:message
@@ -256,21 +230,15 @@ NSURL* webSocketURL(NSString* string) {
   });
 }
 
-/**
- * A pong must prove the peer read everything sent before the ping. The task is not documented
- * to keep a ping behind messages still being written, so a ping waits for them here.
- */
 - (void)sendDuePings:(NitroDebuggerConnection*)connection {
   while (!connection->_closed && !connection->_pings.empty() && connection->_pings.front() <= connection->_completed) {
     connection->_pings.pop_front();
     __block BOOL answered = NO;
     [connection->_task sendPingWithPongReceiveHandler:^(NSError* error) {
       dispatch_async(self->_queue, ^{
-        // One report per ping: a second one would acknowledge the next ping's bytes.
         if (answered || connection->_closed) return;
         answered = YES;
         if (error != nil) {
-          // Without its pong the link would never send bulk data again, so start over.
           [self lost:connection
                 code:NSURLSessionWebSocketCloseCodeGoingAway
               reason:@"ping failed"
@@ -291,8 +259,6 @@ NSURL* webSocketURL(NSString* string) {
            why:[NSString stringWithFormat:@"closed with %u %@", code, reason]];
   });
 }
-
-// ---- Receiving ----
 
 - (void)receiveOn:(NitroDebuggerConnection*)connection {
   [connection->_task receiveMessageWithCompletionHandler:^(NSURLSessionWebSocketMessage* message, NSError* error) {
@@ -320,8 +286,6 @@ NSURL* webSocketURL(NSString* string) {
   }];
 }
 
-// ---- NSURLSessionWebSocketDelegate, on the queue ----
-
 - (void)URLSession:(NSURLSession*)session
           webSocketTask:(NSURLSessionWebSocketTask*)task
     didOpenWithProtocol:(NSString*)protocol {
@@ -329,7 +293,6 @@ NSURL* webSocketURL(NSString* string) {
   if (connection == nil || connection->_task != task) return;
   _lastFailure = nil;
   auto transport = std::make_shared<SocketTransport>(self, connection);
-  // Sends `Device.hello`. 0 means the core closed the transport again.
   connection->_connection = _core->transportOpened(std::move(transport), connection->_url.UTF8String);
   if (connection->_connection == 0) return;
   [self log:[NSString stringWithFormat:@"connected to %@", connection->_url]];

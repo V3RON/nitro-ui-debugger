@@ -1,5 +1,3 @@
-// Replays the TypeScript link's transcripts (test/link-fixtures/transcripts.ts): each side gets the
-// same inputs and must send the same frames, in the same order.
 #include "link_support.hpp"
 
 using namespace test;
@@ -132,7 +130,7 @@ struct Side {
         pure.receive(dataFrame(number, length, static_cast<uint8_t>(fill)));
       }
     } else if (op == "pong") {
-      words >> a; // may be empty
+      words >> a;
       pure.link->pong(a);
     } else if (op == "advance") {
       long long ms = 0;
@@ -158,7 +156,7 @@ void expectSame(const Scenario& scenario, const Step& step, const char* what, co
   CHECK(actual == expected);
 }
 
-} // namespace
+}
 
 TEST(the_link_replays_the_typescript_transcripts) {
   const auto scenarios = parse(fixture("transcripts.txt"));
@@ -173,7 +171,6 @@ TEST(the_link_replays_the_typescript_transcripts) {
       const auto tx = side.pure.sent();
       expectSame(scenario, step, "frames", tx, step.tx);
       frames += tx.size();
-      // The order of callbacks against each other is the runtime's own; their content is not.
       auto events = std::exchange(side.events, {});
       auto expected = step.ev;
       std::sort(events.begin(), events.end());

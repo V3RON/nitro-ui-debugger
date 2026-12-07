@@ -1,5 +1,3 @@
-// Prefixes every external symbol of the vendored yyjson, so an app that links
-// another copy of yyjson gets no duplicate symbols. test-cpp.sh checks the list.
 #pragma once
 
 #define unsafe_yyjson_equals nd_unsafe_yyjson_equals

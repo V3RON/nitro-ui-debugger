@@ -2,7 +2,6 @@ import { describe, expect, test } from 'bun:test'
 import { createHash } from 'node:crypto'
 import { deviceKey } from '../src/device-key'
 
-/** The device key formula, written out here rather than reused from the implementation. */
 function expected(input: string): string {
   return createHash('sha256').update(Buffer.from(input, 'utf8')).digest().subarray(0, 20).toString('hex')
 }

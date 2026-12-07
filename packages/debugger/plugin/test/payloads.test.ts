@@ -1,10 +1,7 @@
-// The hub never re-serializes a payload: what one side wrote, the other reads byte for byte.
 import { describe, expect, it } from 'bun:test'
 
 import { connectDevice, connectTool, hubFixture, type Client } from './harness'
 
-// Everything `JSON.parse` + `JSON.stringify` would change: 64-bit integers, out-of-range numbers, `1.0`,
-// `-0`, integer-like keys, escapes and spacing. Plus members named like the envelope's.
 const PAYLOAD = String.raw`{"ns":1733561234567890123,"big":1e400,"f":1.0,"neg":-0,"map":{"b":1,"10":2}, "s" : "\u0041\/}\"" ,"id":7.50,"device":"mine","channels":[ ]}`
 
 async function textOf(client: Client, method: string): Promise<{ text: string; id: number }> {
@@ -31,11 +28,9 @@ describe('payloads', () => {
     device.sendText(`{"id":${request.id},"result":${PAYLOAD}}`)
     expect(await replyText(tool, 700)).toBe(`{"id":700,"result":${PAYLOAD},"device":${key}}`)
 
-    // An event from a tool.
     tool.sendText(`{"method":"Vendor.poke","params":${PAYLOAD},"device":${key}}`)
     expect((await textOf(device, 'Vendor.poke')).text).toBe(`{"method":"Vendor.poke","params":${PAYLOAD}}`)
 
-    // An `enable` carries its params through the aggregation.
     tool.sendText(`{"id":701,"method":"Vendor.enable","device":${key},"params":${PAYLOAD}}`)
     const enable = await textOf(device, 'Vendor.enable')
     expect(enable.text).toBe(`{"id":${enable.id},"method":"Vendor.enable","params":${PAYLOAD}}`)

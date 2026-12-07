@@ -1,7 +1,7 @@
 nitro-ui-debugger-link includes code from simlock
 https://github.com/callstackincubator/simlock, commit e2a48daa
 
-Copied from that commit:
+Copied from that commit, with code comments removed:
   src/link/   (from src/link/; test-websocket.ts is replaced, two test files are edited for Bun,
               testing.ts gains one import, AGENTS.md is adapted)
   src/ports/  (from src/ports/; clock/ as is, link/ and logging/ trimmed to what the link needs)

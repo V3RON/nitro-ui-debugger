@@ -1,4 +1,3 @@
-// `Device.hello`, the first message on every socket.
 #pragma once
 
 #include <cstdint>
@@ -8,9 +7,8 @@
 
 namespace nitrodebugger {
 
-/** What the platform reports about the device and the app. */
 struct Identity {
-  std::string platform; // "ios" or "android"
+  std::string platform;
   std::string appId;
   std::string stableId;
   std::string name;
@@ -29,4 +27,4 @@ struct DomainInfo {
 std::string buildHello(const std::string& connectionId, const std::string& processId, const Identity& identity,
                        const std::vector<DomainInfo>& nativeDomains);
 
-} // namespace nitrodebugger
+}

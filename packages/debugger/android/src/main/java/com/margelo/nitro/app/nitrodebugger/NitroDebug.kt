@@ -80,13 +80,9 @@ object NitroDebug {
     if (available) NitroDebugNative.nativeSetEnabledListener(domain.utf8(), listener?.let(::EnabledCallback))
   }
 
-  // Kotlin is not compiled out like the native code, so Release stops here: the constant is false, and
-  // no native method, which Release does not have, is ever reached.
   private val available: Boolean by lazy {
     BuildConfig.DEBUG && try {
       System.loadLibrary("NitroUIRuntime")
-      // A build type whose Kotlin says Debug but whose native code was built as Release has no such
-      // method: find out here, once, instead of throwing into the library later.
       NitroDebugNative.nativeIsEnabled(ByteArray(0))
       true
     } catch (error: LinkageError) {
@@ -96,7 +92,6 @@ object NitroDebug {
   }
 }
 
-/** What native code calls for a request. */
 @DoNotStrip
 internal class RequestCallback(private val handler: NitroDebug.Handler) {
   @DoNotStrip
@@ -105,14 +100,12 @@ internal class RequestCallback(private val handler: NitroDebug.Handler) {
     try {
       handler.handle(String(method, Charsets.UTF_8), String(params, Charsets.UTF_8), reply)
     } catch (error: Throwable) {
-      // A debugging handler must not take the app down: the tool gets the error instead.
       Log.w(LOG_TAG, "a debugger handler threw", error)
       reply.failure(error.message ?: error.javaClass.name)
     }
   }
 }
 
-/** What native code calls when a domain is enabled or disabled. */
 @DoNotStrip
 internal class EnabledCallback(private val listener: (Boolean) -> Unit) {
   @DoNotStrip
@@ -125,10 +118,6 @@ internal class EnabledCallback(private val listener: (Boolean) -> Unit) {
   }
 }
 
-/**
- * cpp/android/NitroDebuggerApiJni.cpp. A new `external fun` also needs a `--undefined` line in
- * android/nitro-ui.cmake.
- */
 @DoNotStrip
 internal object NitroDebugNative {
   @JvmStatic external fun nativeRegister(domain: ByteArray, handler: RequestCallback): Boolean

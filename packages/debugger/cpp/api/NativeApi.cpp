@@ -22,7 +22,6 @@ struct NativeApi::State {
   };
 
   std::mutex mutex;
-  // Guarded by `mutex`. Tickets, not pointers, so a second reply finds nothing.
   std::map<uint64_t, Reply> waiting;
   uint64_t next = 1;
 
@@ -53,7 +52,6 @@ NativeApi& NativeApi::shared() {
 
 bool NativeApi::registerDomain(const std::string& name, Handler handler) {
   if (!handler || isReservedDomainName(name)) return false;
-  // As in the C ABI, there is no version to pass: native domains are version 1.
   return _core.registerDomain(name, 1, [state = _state, handler = std::move(handler)](const Request& request, Responder respond) {
     const uint64_t ticket = state->add({request, std::move(respond), {}});
     handler(request.method, request.params, ticket);
@@ -90,9 +88,7 @@ void NativeApi::succeed(uint64_t reply, std::string json) {
   auto pending = _state->take(reply);
   if (!pending) return;
   const Responder& respond = pending->respond;
-  // The core replaces a result that is not JSON with an error, which would name no channel.
   if (pending->blobs.empty() || !json::isValid(json)) return respond(Result::success(std::move(json)));
-  // It replaces an oversized reply too.
   if (!replyFits(json, pending->blobs.size())) {
     return respond(Result::failure(ErrorCode::Internal, "the response is larger than 1 MiB"));
   }
@@ -107,10 +103,9 @@ void NativeApi::succeed(uint64_t reply, std::string json) {
 
 void NativeApi::fail(uint64_t reply, const std::string& message) {
   const auto pending = _state->take(reply);
-  // Blobs of a failed reply go nowhere: no channel was opened for them.
   if (pending) pending->respond(Result::failureFromText(message));
 }
 
-} // namespace nitrodebugger
+}
 
 #endif

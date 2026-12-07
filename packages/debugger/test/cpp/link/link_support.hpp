@@ -1,5 +1,3 @@
-// Helpers for the link's host tests: a wire::Link driven by hand, a socket that records what it is
-// given in order, and byte helpers.
 #pragma once
 
 #include "support.hpp"
@@ -44,7 +42,6 @@ inline std::vector<uint8_t> dataFrame(uint32_t number, size_t length, uint8_t fi
   return wire::encodeEnvelope(wire::EnvelopeType::Data, number, payload.data(), payload.size());
 }
 
-/** A frame as the transcripts write it. */
 inline std::string describeFrame(const std::vector<uint8_t>& bytes) {
   if (bytes.size() > 5 && bytes[0] == 2 &&
       std::all_of(bytes.begin() + 5, bytes.end(), [&](uint8_t b) { return b == bytes[5]; })) {
@@ -62,7 +59,6 @@ inline std::string fixture(const std::string& name) {
   return text.str();
 }
 
-/** One wire::Link with a clock, run by hand on the test's thread. */
 struct PureLink {
   wire::Time time{std::chrono::milliseconds(1'000'000)};
   wire::Env env;
@@ -79,7 +75,6 @@ struct PureLink {
     link = wire::Link::create(env, wire::Link::Options{dialing, pingCarriesPayload});
   }
 
-  /** Pumps and runs callbacks until there is nothing left, then returns what went to the socket. */
   std::vector<wire::Outbound> run() {
     while (true) {
       link->pump();
@@ -106,7 +101,6 @@ struct PureLink {
   }
 };
 
-/** A socket that keeps everything it is given, in one order. */
 class WireSocket : public Transport {
 public:
   explicit WireSocket(bool pingCarriesPayload = true) : _pingCarriesPayload(pingCarriesPayload) {}
@@ -151,4 +145,4 @@ private:
   std::atomic<int> _closes{0};
 };
 
-} // namespace test
+}

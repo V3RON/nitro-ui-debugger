@@ -10,7 +10,6 @@
 namespace nitrodebugger {
 namespace {
 
-/** `[{"name":…,"version":…}]` */
 std::string domainList(const std::vector<DomainInfo>& domains) {
   std::vector<std::string> items;
   items.reserve(domains.size());
@@ -20,7 +19,7 @@ std::string domainList(const std::vector<DomainInfo>& domains) {
   return json::array(items);
 }
 
-} // namespace
+}
 
 std::string buildHello(const std::string& connectionId, const std::string& processId, const Identity& identity,
                        const std::vector<DomainInfo>& nativeDomains) {
@@ -45,6 +44,6 @@ std::string buildHello(const std::string& connectionId, const std::string& proce
   return json::event("Device.hello", params.str());
 }
 
-} // namespace nitrodebugger
+}
 
 #endif

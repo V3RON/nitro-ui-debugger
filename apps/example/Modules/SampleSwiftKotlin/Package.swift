@@ -8,8 +8,6 @@ let generated = "nitrogen/generated"
 let nitroDependencies: [Target.Dependency] = [
   .product(name: "NitroModules", package: "nitro-core")
 ]
-// For `import NitroDebugger`. The NitroUI CLI puts each of the app's native modules in
-// `.nitro/native/app-<module name, lowercased>`, next to this one.
 let debugger: Target.Dependency = .product(name: "NitroDebugger", package: "app-nitrodebugger")
 let cxxSettings: [CXXSetting] = [
   .define("DEBUG", .when(configuration: .debug)),
@@ -18,7 +16,6 @@ let cxxSettings: [CXXSetting] = [
 ]
 let swiftSources = ["ios", "\(generated)/apple/swift"]
 let bridgeSources = ["c++", "SampleSwiftKotlin-Swift-Cxx-Bridge.cpp", "SampleSwiftKotlinAutolinking.cpp"]
-// Handwritten C++ in cpp/ is shared with Android and compiles with the generated shared C++.
 let userCxxSources = ["cpp"].filter(exists)
 let cxxSources = ["\(generated)/shared/c++"] + userCxxSources
 func userHeaderSearchPaths(relativeTo targetPath: String) -> [CXXSetting] {
@@ -38,7 +35,6 @@ func userHeaderSearchPaths(relativeTo targetPath: String) -> [CXXSetting] {
   }
 }
 
-// Bare-host integration. Nitrogen generates the bindings; this manifest owns the targets.
 let package = Package(
   name: name,
   platforms: [.iOS(.v16), .macOS(.v13)],
@@ -73,7 +69,6 @@ let package = Package(
       sources: swiftSources,
       cxxSettings: cxxSettings,
       swiftSettings: [
-        // UIKit implementations run synchronously on the host's main thread.
         .swiftLanguageMode(.v5),
         .unsafeFlags(["-strict-concurrency=minimal"]),
         .enableUpcomingFeature("InternalImportsByDefault"),

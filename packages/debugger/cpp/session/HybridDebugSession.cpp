@@ -1,5 +1,3 @@
-// Compiled in every configuration, because the generated bindings refer to it.
-// Only the Debug half touches the core.
 #include "HybridDebugSession.hpp"
 
 #include "core/nd_config.h"
@@ -35,7 +33,6 @@ void HybridDebugSession::registerDomain(const std::string& name, JsDomainHandler
     try {
       return function.callSync(method, params);
     } catch (const jsi::JSError& error) {
-      // A JSError holds a JS value; keep only the message, without the stack `what()` appends.
       throw std::runtime_error(error.getMessage());
     }
   };
@@ -51,7 +48,6 @@ double HybridDebugSession::sendBlob(const ArrayBuffer& data) {
 }
 
 void HybridDebugSession::setEnabledListener(const std::string& domain, const Callback<void(bool)>& listener) {
-  // Calling a void Callback only schedules it on its runtime's thread.
   _session->setEnabledListener(domain, [listener](bool enabled) { listener.callAndForget(enabled); });
 }
 
@@ -89,4 +85,4 @@ std::string HybridDebugSession::state() {
 
 #endif
 
-} // namespace margelo::nitro::app::nitrodebugger
+}

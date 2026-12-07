@@ -13,13 +13,11 @@
 namespace nitrodebugger::json {
 namespace {
 
-// Numbers stay as written, so params and results pass through without losing precision.
 constexpr yyjson_read_flag kReadFlags = YYJSON_READ_NUMBER_AS_RAW;
 
 using Document = std::unique_ptr<yyjson_doc, decltype(&yyjson_doc_free)>;
 
 Document read(std::string_view text) {
-  // Without YYJSON_READ_INSITU yyjson does not write to the input.
   return Document(yyjson_read_opts(const_cast<char*>(text.data()), text.size(), kReadFlags, nullptr, nullptr),
                   &yyjson_doc_free);
 }
@@ -37,7 +35,6 @@ std::optional<std::string> writeString(std::string_view value) {
   return out;
 }
 
-/** The length of the UTF-8 sequence at `at`, or 0 if it is not a valid one. */
 size_t utf8SequenceLength(std::string_view s, size_t at) {
   const auto byte = [&](size_t i) { return static_cast<unsigned char>(s[i]); };
   const unsigned char first = byte(at);
@@ -50,7 +47,7 @@ size_t utf8SequenceLength(std::string_view s, size_t at) {
   } else if (first >= 0xE0 && first <= 0xEF) {
     length = 3;
     if (first == 0xE0) low = 0xA0;
-    if (first == 0xED) high = 0x9F; // surrogates
+    if (first == 0xED) high = 0x9F;
   } else if (first >= 0xF0 && first <= 0xF4) {
     length = 4;
     if (first == 0xF0) low = 0x90;
@@ -91,7 +88,6 @@ std::string writeValue(yyjson_val* value) {
   return out;
 }
 
-/** A string without U+0000, which would cut it short on the C ABI. */
 std::optional<std::string> stringOf(yyjson_val* value) {
   if (!yyjson_is_str(value)) return std::nullopt;
   std::string out(yyjson_get_str(value), yyjson_get_len(value));
@@ -106,7 +102,7 @@ std::string quotedArray(const std::vector<std::string>& values) {
   return array(items);
 }
 
-} // namespace
+}
 
 bool isValid(std::string_view text) {
   return read(text) != nullptr;
@@ -212,6 +208,6 @@ std::string event(std::string_view method, const std::optional<std::string>& par
   return object.str();
 }
 
-} // namespace nitrodebugger::json
+}
 
 #endif

@@ -1,11 +1,3 @@
-// The Release check on a simulator and an emulator: nothing of the debugger in the native code or in
-// the JS, and a Release app that connects to nothing while a hub's port listens.
-//
-//   bun scripts/e2e-release.ts [--ios | --android] [--skip-build] [--no-controls] [--avd Pixel_8]
-//
-// With the Debug apps scripts/e2e.ts kept in apps/example/.nitro/e2e, every check also has a control: the same
-// search finds the debugger in the Debug build, and the Debug app connects to the same port with the same
-// saved hub URL, which the Release app then inherits and ignores.
 import { existsSync, mkdirSync, rmSync } from 'node:fs'
 import { join, relative } from 'node:path'
 import { parseArgs } from 'node:util'
@@ -54,7 +46,6 @@ const { values: flags } = parseArgs({
     ios: { type: 'boolean', default: false },
     android: { type: 'boolean', default: false },
     'skip-build': { type: 'boolean', default: false },
-    // Without it, a missing Debug build fails the gate: a check whose control didn't run proves nothing.
     'no-controls': { type: 'boolean', default: false },
     avd: { type: 'string', default: 'Pixel_8' },
   },
@@ -64,7 +55,6 @@ const noControl = (what: string) =>
 const ios = flags.ios || !flags.android
 const android = flags.android || !flags.ios
 
-/** Strings of the agent, the facade, the example's fixture and the JS sample, which no other code has. */
 const jsMarkers = [
   'DeviceCheck.echo',
   'DeviceCheck.blob',
@@ -73,14 +63,12 @@ const jsMarkers = [
   'the debugger did not start',
   'could not connect to the hub',
 ]
-/** A string of the app itself, so an empty result means absent and not unreadable. */
 const appMarker = 'Edit src/App.tsx to get started'
 const savedURL = `ws://localhost:${hubPort}/device`
 const unstripped = join(cache, 'android-release-unstripped.so')
 
 let listening: { connections: number } | undefined
 
-/** Counts TCP connections to the hub's port, in place of a hub. */
 function hubPortListener() {
   if (listening) {
     listening.connections = 0
@@ -114,8 +102,6 @@ async function checkSymbols(platform: string, files: string[], debugFiles: strin
   if (!debugFiles) return noControl(`${platform} control: no Debug build kept to search`)
   await check(`${platform} control: the same search finds them in the Debug build`, async () => {
     const found = debuggerSymbolsIn(await symbols(debugFiles, isAndroid))
-    // Every pattern that applies to this platform must find something, or it could have gone stale.
-    // On iOS yyjson is best-effort: the Debug binary lists no yyjson symbol, so only core, C ABI and socket have a control.
     const needed = debuggerSymbols
       .map(([what]) => what)
       .filter((what) => !(isAndroid ? ['iOS socket or loader'] : ['Android JNI', 'yyjson']).includes(what))
@@ -194,7 +180,6 @@ async function androidGate(release: string, debug: string | undefined) {
   const contents = await unzipApk(release)
   const debugContents = debug ? await unzipApk(debug) : undefined
   const library = 'lib/arm64-v8a/libNitroUIRuntime.so'
-  // The APK's library is stripped to its dynamic symbols; the unstripped one the build made has all of them.
   await checkSymbols(
     'Android',
     [join(contents, library), await requireArtifact(unstripped)],
@@ -205,7 +190,6 @@ async function androidGate(release: string, debug: string | undefined) {
 
   const listener = hubPortListener()
   const emulator = await Emulator.start(flags.avd)
-  // No dev server runs, so no plugin reverses the port; without this the check would prove nothing.
   await emulator.reverse(hubPort)
   const prefs = 'shared_prefs/nitro-ui-debugger.xml'
   if (debug) {
@@ -269,7 +253,6 @@ await main(async () => {
     : flags['skip-build']
       ? await requireArtifact(artifact('android', 'release'))
       : await buildAndroid('release', async () => {
-          // The largest copy the build left is the one with its symbol table.
           const found = filesUnder(join(app, '.nitro/android'))
             .concat(existsSync(join(app, 'android/app/build')) ? filesUnder(join(app, 'android/app/build')) : [])
             .filter((file) => file.endsWith('arm64-v8a/libNitroUIRuntime.so'))

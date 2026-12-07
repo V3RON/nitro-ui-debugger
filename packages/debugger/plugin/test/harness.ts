@@ -1,4 +1,3 @@
-// A real hub on a free port, with fake devices and tools on real sockets.
 import { afterEach } from 'bun:test'
 import { createLink, SystemClock, type LinkConnection, type Logger } from 'nitro-ui-debugger-link'
 import { BunClientTransport } from 'nitro-ui-debugger-link/bun'
@@ -38,7 +37,6 @@ export async function until(condition: () => boolean, what = 'condition', timeou
   }
 }
 
-/** Heartbeats are off unless a test shortens the interval: a fake clock would outrun the pongs. */
 export async function hubFixture(options: HubOptions = {}) {
   const logger = new RecordingLogger()
   const hub: Hub = startHub({ port: 0, hostname: '127.0.0.1', logger, heartbeatIntervalMs: 1e9, ...options })
@@ -49,15 +47,11 @@ export async function hubFixture(options: HubOptions = {}) {
 
 export type HubFixture = Awaited<ReturnType<typeof hubFixture>>
 
-/** A well-behaved peer: a link over Bun's WebSocket client, which answers pings itself. */
 export class Client {
-  /** every JSON message received, in order */
   readonly all: Json[] = []
-  /** the same messages as they arrived */
   readonly texts: string[] = []
   readonly #unread: Json[] = []
   readonly errors: string[] = []
-  /** runs inside the message handler, where channels must be accepted */
   onMessage: ((message: Json) => void) | undefined
   closed = false
   #nextId = 1
@@ -90,7 +84,6 @@ export class Client {
     void this.link.write(text)
   }
 
-  /** The first unread message that matches. */
   async next(match: (message: Json) => boolean, what = 'a message'): Promise<Json> {
     let found = -1
     await until(() => (found = this.#unread.findIndex(match)) >= 0, what)
@@ -111,7 +104,6 @@ export class Client {
     return this.response(this.request(method, params, extra))
   }
 
-  /** The hub has read everything sent so far, and everything it sent before this reply has arrived. */
   async sync(): Promise<void> {
     await this.call('Hub.time')
   }
@@ -159,7 +151,6 @@ export async function connectTool(fixture: HubFixture, name?: string): Promise<C
   return tool
 }
 
-/** A device past its hello, and the key the hub gave it. */
 export async function connectDevice(
   fixture: HubFixture,
   options: HelloOptions = {},
@@ -176,7 +167,6 @@ export async function listDevices(tool: Client): Promise<Json[]> {
   return (await tool.call('Hub.listDevices')).result
 }
 
-/** A WebSocket client over raw TCP, so a test can leave pings unanswered or stop reading. */
 export class RawSocket {
   readonly texts: Json[] = []
   pings = 0
@@ -223,7 +213,6 @@ export class RawSocket {
     }
     header[0] = 0x80 | opcode
     header[1] = header[1]! | 0x80
-    // An all-zero mask leaves the payload as it is.
     this.#socket!.write(Buffer.concat([header, Buffer.alloc(4), payload]))
   }
 

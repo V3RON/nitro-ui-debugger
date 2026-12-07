@@ -1,13 +1,5 @@
-// The Android platform layer: JNI between the Kotlin socket (android/src/main/java) and the core.
-// Nothing references this object file, so android/nitro-ui.cmake forces each entry point.
-//
-// Threads: Kotlin calls in from its one socket thread. Calls out to Java are made on the core's
-// routing thread only, which the task wrapper attaches to the JVM. The core is also entered from
-// threads Java does not know (a third party's `emit` or `reply`), so anything that would reach Java
-// from one of those is posted to the routing thread first.
 #include "../core/nd_config.h"
 
-// `cpp/` is also compiled for iOS.
 #if defined(__ANDROID__) && NITRO_DEBUGGER_ENABLED
 
 #include "../core/Core.hpp"
@@ -31,7 +23,6 @@ using nitrodebugger::jni::clearException;
 using nitrodebugger::jni::toByteArray;
 using nitrodebugger::jni::toString;
 
-// Set once by `nativeStart`, before any thread that reads them can exist.
 JavaVM* javaVm = nullptr;
 jclass bridge = nullptr;
 jmethodID connectMethod = nullptr;
@@ -48,7 +39,6 @@ JNIEnv* attachedEnv() {
   return nitrodebugger::jni::attachedEnv(javaVm);
 }
 
-/** Runs `call` on the routing thread, at once if this is it. */
 void onRoutingThread(std::function<void(JNIEnv*)> call) {
   nitrodebugger::RoutingThread& thread = Core::shared().routingThread();
   auto run = [call = std::move(call)] {
@@ -64,17 +54,14 @@ void onRoutingThread(std::function<void(JNIEnv*)> call) {
   }
 }
 
-/** `NativeCore.send…(socket, bytes)`. */
 void send(jmethodID method, jlong socket, const void* data, size_t size, JNIEnv* env) {
   jbyteArray array = toByteArray(env, data, size);
   if (array == nullptr) return;
   env->CallStaticVoidMethod(bridge, method, socket, array);
   clearException(env);
-  // A flush writes many messages in one task.
   env->DeleteLocalRef(array);
 }
 
-/** What the core, and the link in front of it, write to: the Kotlin socket numbered `socket`. */
 class SocketTransport final : public nitrodebugger::Transport {
 public:
   explicit SocketTransport(jlong socket) : _socket(socket) {}
@@ -111,7 +98,7 @@ private:
   const jlong _socket;
 };
 
-} // namespace
+}
 
 extern "C" {
 
@@ -119,10 +106,7 @@ JNIEXPORT void JNICALL Java_com_margelo_nitro_app_nitrodebugger_NativeCore_nativ
     JNIEnv* env, jclass clazz, jbyteArray appId, jbyteArray stableId, jbyteArray name, jbyteArray model,
     jbyteArray osVersion, jbyteArray avdName, jint pid) {
   env->GetJavaVM(&javaVm);
-  // Looked up here, on a Java thread: a native thread only sees the system's classes.
   bridge = static_cast<jclass>(env->NewGlobalRef(clazz));
-  // Checked one by one: under CheckJNI another JNI call with an exception pending aborts the app.
-  // A missing method throws into Kotlin when this returns.
   if (!(connectMethod = env->GetStaticMethodID(clazz, "connect", "([B)V"))) return;
   if (!(sendTextMethod = env->GetStaticMethodID(clazz, "sendText", "(J[B)V"))) return;
   if (!(sendBinaryMethod = env->GetStaticMethodID(clazz, "sendBinary", "(J[B)V"))) return;
@@ -131,7 +115,6 @@ JNIEXPORT void JNICALL Java_com_margelo_nitro_app_nitrodebugger_NativeCore_nativ
 
   Core& core = Core::shared();
   core.setLogger(logLine);
-  // The routing thread is a plain C++ thread. The frame frees what a task leaves behind.
   core.routingThread().setTaskWrapper([](const nitrodebugger::RoutingThread::Task& task) {
     JNIEnv* env = attachedEnv();
     const bool framed = env != nullptr && env->PushLocalFrame(16) == JNI_OK;
@@ -149,7 +132,6 @@ JNIEXPORT void JNICALL Java_com_margelo_nitro_app_nitrodebugger_NativeCore_nativ
   if (avdName != nullptr) identity.avdName = toString(env, avdName);
   identity.pid = pid;
   core.setIdentity(std::move(identity));
-  // Before the first socket opens (cpp/link/DeviceLink.hpp).
   nitrodebugger::installDeviceLink(core);
 }
 
@@ -195,6 +177,6 @@ JNIEXPORT void JNICALL Java_com_margelo_nitro_app_nitrodebugger_NativeCore_nativ
   Core::shared().transportClosed(static_cast<uint64_t>(connection));
 }
 
-} // extern "C"
+}
 
 #endif

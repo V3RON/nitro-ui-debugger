@@ -31,9 +31,8 @@ std::string randomChannelId() {
   return out;
 }
 
-} // namespace
+}
 
-/** What the core writes its JSON to: the socket, behind the scheduler. */
 class DeviceLink::Socket : public Transport {
 public:
   Socket(std::weak_ptr<DeviceLink> owner, uint64_t connection, std::shared_ptr<Transport> raw)
@@ -53,7 +52,6 @@ private:
   const std::shared_ptr<Transport> _raw;
 };
 
-/** A user's hold on one stream. */
 class DeviceLink::Handle : public Channel {
 public:
   Handle(std::weak_ptr<DeviceLink> owner, std::shared_ptr<wire::Stream> stream)
@@ -92,8 +90,6 @@ private:
     const auto owner = _owner.lock();
     if (!owner) return;
     std::lock_guard lock(owner->_mutex);
-    // After `shutdown` nothing runs callbacks any more: refuse the call, so none piles up. Its
-    // arguments, callback included, are released by the caller, after the lock.
     if (owner->_thread == nullptr) return;
     function();
     owner->scheduleLocked();
@@ -111,7 +107,6 @@ DeviceLink::DeviceLink(RoutingThread& thread, Options options) : _thread(&thread
   if (!_log) {
     _log = [](const std::string& message) { std::fprintf(stderr, "[nitro-debugger] %s\n", message.c_str()); };
   }
-  // All of these run inside a call into a link, so with the lock held.
   _env.now = [this] { return _thread != nullptr ? _thread->now() : wire::Time(); };
   _env.warn = [this](std::string message) {
     _callbacks.push_back([log = _log, message = std::move(message)] { log(message); });
@@ -126,8 +121,6 @@ wire::Link* DeviceLink::find(uint64_t connection) {
 }
 
 std::shared_ptr<Transport> DeviceLink::connected(uint64_t connection, std::shared_ptr<Transport> raw) {
-  // A STOP follows the message that names its channel, so a send-only channel is never over before the
-  // peer could accept it.
   const wire::Link::Options options{true, raw->pingCarriesPayload(), true};
   std::lock_guard lock(_mutex);
   _connections[connection] = Connection{raw, wire::Link::create(_env, options), _env.now(), std::nullopt};
@@ -167,13 +160,13 @@ void DeviceLink::pong(uint64_t connection, std::optional<std::string> payload) {
   std::lock_guard lock(_mutex);
   const auto found = _connections.find(connection);
   if (found == _connections.end()) return;
-  found->second.unanswered.reset(); // any pong shows the socket is alive
+  found->second.unanswered.reset();
   found->second.link->pong(payload);
   scheduleLocked();
 }
 
 void DeviceLink::disconnected(uint64_t connection) {
-  Connection gone; // released after the lock: it may be the last hold on the socket
+  Connection gone;
   std::lock_guard lock(_mutex);
   const auto found = _connections.find(connection);
   if (found == _connections.end()) return;
@@ -187,8 +180,6 @@ std::shared_ptr<Channel> DeviceLink::openChannel(uint64_t connection) {
   std::lock_guard lock(_mutex);
   wire::Link* link = find(connection);
   if (link == nullptr) return nullptr;
-  // A 65th channel does not wait for a free slot. A reply names its channel when it is made, and OPEN
-  // must go out before it, so there is no channel instead: the caller fails the request.
   auto stream = link->tryOpen();
   scheduleLocked();
   if (!stream) return nullptr;
@@ -211,7 +202,6 @@ size_t DeviceLink::unsentBytes(uint64_t connection) {
 }
 
 void DeviceLink::shutdown() {
-  // Released after the lock, with whatever the callbacks hold.
   std::map<uint64_t, Connection> connections;
   std::vector<std::function<void()>> callbacks;
   std::lock_guard lock(_mutex);
@@ -241,7 +231,6 @@ void DeviceLink::flush() {
       auto outbox = connection.link->takeOutbox();
       const bool pings = std::any_of(outbox.begin(), outbox.end(),
                                      [](const auto& message) { return message.kind == wire::Outbound::Kind::Ping; });
-      // Every acknowledgement ping counts for the heartbeat too.
       if (pings) {
         connection.pinged = _env.now();
         if (!connection.unanswered) connection.unanswered = connection.pinged;
@@ -291,14 +280,12 @@ void DeviceLink::reportNoPing(const std::shared_ptr<Transport>& raw) {
 }
 
 bool DeviceLink::beatLocked(Connection& connection) {
-  // A socket that cannot ping cannot be judged by its pongs; `reportNoPing` says so.
   if (connection.dead || connection.raw->lacksPing()) return false;
   const wire::Time now = _env.now();
   if (connection.unanswered && now >= *connection.unanswered + kSilenceLimit) {
     connection.dead = true;
     return true;
   }
-  // One ping at a time: while one is unanswered, only the silence limit above runs.
   if (!connection.unanswered && now >= connection.pinged + kHeartbeatInterval) {
     connection.pinged = now;
     connection.link->heartbeat();
@@ -315,7 +302,6 @@ void DeviceLink::armLocked() {
   for (const auto& [id, connection] : _connections) {
     consider(connection.link->nextDeadline());
     if (connection.dead || connection.raw->lacksPing()) continue;
-    // Never both: an overdue ping that `beatLocked` will not send would wake it again and again.
     if (connection.unanswered) {
       consider(*connection.unanswered + kSilenceLimit);
     } else {
@@ -334,7 +320,6 @@ void DeviceLink::tick(wire::Time at) {
   std::vector<std::shared_ptr<Transport>> silent;
   {
     std::lock_guard lock(_mutex);
-    // A later wake-up that an earlier one replaced finds nothing due and changes nothing.
     if (_armed == at) _armed.reset();
     for (auto& [id, connection] : _connections) {
       connection.link->expire();
@@ -342,7 +327,6 @@ void DeviceLink::tick(wire::Time at) {
     }
     scheduleLocked();
   }
-  // Without the lock: `close` may call back into the Core. The platform logs the close and reconnects.
   const auto seconds = std::chrono::duration_cast<std::chrono::seconds>(kSilenceLimit).count();
   for (const auto& raw : silent) {
     raw->close(kCloseHeartbeatTimeout, "no pong from the hub in " + std::to_string(seconds) + " s");
@@ -358,6 +342,6 @@ std::shared_ptr<DeviceLink> installDeviceLink(Core& core, DeviceLink::Options op
   return link;
 }
 
-} // namespace nitrodebugger
+}
 
 #endif

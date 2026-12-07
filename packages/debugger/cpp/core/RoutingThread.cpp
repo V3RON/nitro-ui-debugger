@@ -8,7 +8,6 @@ namespace nitrodebugger {
 
 RoutingThread::RoutingThread(Clock clock)
     : _clock(clock ? std::move(clock) : Clock([] { return std::chrono::steady_clock::now(); })) {
-  // run() takes the lock first, so it cannot run a task before _threadId is set.
   std::lock_guard lock(_mutex);
   _thread = std::thread([this] { run(); });
   _threadId = _thread.get_id();
@@ -79,7 +78,7 @@ void RoutingThread::run() {
         task();
       }
       wrapper = nullptr;
-      task = nullptr; // release captures outside the lock
+      task = nullptr;
       lock.lock();
       _busy = false;
       continue;
@@ -93,6 +92,6 @@ void RoutingThread::run() {
   }
 }
 
-} // namespace nitrodebugger
+}
 
 #endif

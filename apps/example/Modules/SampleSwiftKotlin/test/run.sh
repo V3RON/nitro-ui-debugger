@@ -1,10 +1,4 @@
 #!/usr/bin/env bash
-# SampleSwiftKotlin's host checks; no app build, simulator or emulator. Needs `bun install` at the
-# repository root and, for Kotlin, a JDK and the Kotlin compiler a Gradle build has downloaded.
-#   - the sample's Swift domain on nitro-ui-debugger's Swift API, and its Kotlin domain on the Kotlin API
-#     (through the real JNI), each on the real core, checked by check.ts through a real hub
-#   - both in a Release build, where every call does nothing
-#   - the JNI file against the Android NDK, and the names nitro-ui.cmake keeps
 set -euo pipefail
 
 module="$(cd "$(dirname "$0")/.." && pwd)"
@@ -20,7 +14,6 @@ includes=(-I"$debugger/cpp" -I"$debugger/native-api/include" -I"$host")
 sources=("$debugger"/cpp/core/*.cpp "$debugger"/cpp/link/*.cpp "$debugger"/cpp/session/BlobSinkWiring.cpp
   "$debugger"/cpp/api/NativeApi.cpp "$debugger/native-api/NitroDebuggerNative.cpp" "$host/host_device.cpp")
 
-# compile <directory> <flags...>: every source, in parallel.
 compile() {
   local out="$1" source pid pids=()
   shift
@@ -32,7 +25,6 @@ compile() {
   for pid in "${pids[@]}"; do wait "$pid"; done
 }
 
-# swift_device <directory> <flags...>: the debugger's Swift API as a module of its own, then the sample.
 swift_device() {
   local out="$1"
   shift
@@ -59,7 +51,6 @@ echo "== Swift, Release"
 mkdir -p "$build/swift-release"
 "$CXX" "${warnings[@]}" "${includes[@]}" -DNDEBUG -c "$debugger/native-api/NitroDebuggerNative.cpp" \
   -o "$build/swift-release/NitroDebuggerNative.o"
-# Nothing of the core is linked: Release has none.
 echo 'extern "C" void host_device_run(void) {}' >"$build/swift-release/no_device.cpp"
 "$CXX" -c "$build/swift-release/no_device.cpp" -o "$build/swift-release/no_device.o"
 swift_device "$build/swift-release"
@@ -68,7 +59,6 @@ export SSK_SWIFT_DEVICE="[\"$build/swift/device\"]"
 
 echo "== Kotlin"
 caches="${GRADLE_USER_HOME:-$HOME/.gradle}/caches/modules-2/files-2.1"
-# The newest such jar, or nothing.
 jar() { { find "$caches/$1" -name "$2-[0-9]*.jar" ! -name '*-sources.jar' 2>/dev/null || true; } | sort -V | tail -n 1; }
 compiler="$(jar org.jetbrains.kotlin/kotlin-compiler-embeddable kotlin-compiler-embeddable)"
 if [[ -z "$compiler" ]]; then
@@ -85,7 +75,6 @@ else
   classpath+=":$(jar org.jetbrains.kotlinx/kotlinx-coroutines-core-jvm kotlinx-coroutines-core-jvm)"
   java_home="${JAVA_HOME:-$(/usr/libexec/java_home)}"
 
-  # kotlin_classes <directory> <BuildConfig.DEBUG>
   kotlin_classes() {
     mkdir -p "$1/java"
     cat >"$1/java/BuildConfig.java" <<JAVA
@@ -126,7 +115,6 @@ for source in cpp/android/NitroDebuggerApiJni.cpp cpp/android/NitroDebuggerJni.c
   done
   echo "$source ok"
 done
-# Every `external fun` needs its linker line, or Android drops the function.
 kotlin="$debugger/android/src/main/java/com/margelo/nitro/app/nitrodebugger/NitroDebug.kt"
 declared="$(sed -n 's/.*external fun \(native[A-Za-z]*\)(.*/\1/p' "$kotlin" | sort)"
 kept="$(sed -n 's/.*_NitroDebugNative_\(native[A-Za-z]*\).*/\1/p' "$debugger/android/nitro-ui.cmake" | sort)"

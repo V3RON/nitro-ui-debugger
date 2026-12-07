@@ -1,10 +1,4 @@
 #!/usr/bin/env bash
-# ThirdPartySample's host checks; no app build, simulator or emulator. Needs `bun install` at the
-# repository root. The debugger's core, link and test harness are used by relative path, read-only.
-#   - the binding with the debugger (plain, ASan + UBSan, TSan) and without it
-#   - no link-time reference to the debugger; the vendored header matches the original
-#   - the platform files against the iOS simulator SDK and the Android NDK
-#   - tools/check.ts: type check, then against a real hub
 set -euo pipefail
 
 module="$(cd "$(dirname "$0")/.." && pwd)"
@@ -16,7 +10,6 @@ trap 'rm -rf "$build"' EXIT
 CXX="${CXX:-clang++}"
 warnings=(-std=c++20 -Wall -Wextra -Werror)
 link=(-pthread)
-# Linux exports an executable's symbols to dlsym only on request.
 if [[ "$(uname)" == Linux ]]; then link+=(-rdynamic -ldl); fi
 
 echo "== vendored nitro_debug.h"
@@ -31,7 +24,6 @@ run() {
   mkdir -p "$out/core"
   echo "== $name"
   local flags=("${warnings[@]}" -g -O1 "$@")
-  # The module's code sees only its own headers, as in an app without the debugger.
   "$CXX" "${flags[@]}" -I"$module/cpp" -c "$module/cpp/SampleBinding.cpp" -o "$out/binding.o"
   local pids=() source pid
   for source in "$debugger"/cpp/core/*.cpp "$debugger"/cpp/link/*.cpp; do
@@ -76,7 +68,6 @@ for source in SampleJni.cpp SampleBinding.cpp; do
   "${android[@]}" "${warnings[@]}" -I"$module/cpp" -fsyntax-only "$module/cpp/$source"
   echo "$source ok"
 done
-# The linker option must name the JNI function exactly, or Android drops it.
 "${android[@]}" "${warnings[@]}" -I"$module/cpp" -c "$module/cpp/SampleJni.cpp" -o "$build/jni.o"
 symbol="$(sed -n 's/.*LINKER:--undefined=\([A-Za-z0-9_]*\).*/\1/p' "$module/android/nitro-ui.cmake")"
 nm -g "$build/jni.o" | grep " T $symbol\$" >/dev/null || { echo "nitro-ui.cmake names no function: $symbol"; exit 1; }
