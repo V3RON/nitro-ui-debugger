@@ -1,14 +1,15 @@
 # Device check
 
-Runs the whole stack on one simulator or emulator: the app, the dev server with its hub, and a tool.
-The app changes of step 1 are the same on both platforms.
+Checks the stack by hand on one simulator or emulator: the app, the dev server with its hub, and a tool.
+`bun scripts/e2e.ts` (from the repository root) does all of it, on two simulators and one emulator.
+
+`apps/example` needs no changes: its `app.json` registers the plugin (which logs to
+`.nitro/debugger-hub.log`), and its entry loads the `DeviceCheck` JS domain of `src/debug/fixture.ts` in
+development builds.
 
 ## iOS
 
-1. For the run only, in `apps/example` (don't commit these two changes):
-   - add to `app.json`:
-     `"bundler": { "plugins": [["nitro-ui-debugger/plugin", { "logFile": ".nitro/debugger-hub.log" }]] }`
-   - add to `src/index.tsx`: `import '../../../packages/debugger/test/device/fixture'`
+1. `bun install` at the repository root, if you haven't. The commands of steps 2–4 run in `apps/example`.
 2. Create a simulator of your own, build and install: `bunx nitro-ui ios --device <udid>`.
 3. Start the dev server in a terminal: `bunx nitro-ui start` (`r` reloads the app).
 4. Launch: `xcrun simctl launch <udid> <bundle id> -NitroUIDevServerURL http://localhost:8081`.
@@ -17,13 +18,14 @@ The app changes of step 1 are the same on both platforms.
    - `bun device-check.ts state` prints `Device.state`: the `connectionId` stays across reloads;
    - `MANY=100 bun device-check.ts check 262144 1048576 6291456` round-trips the `DeviceCheck` JS
      domain, checks `enable` / `disable`, receives `sendBlob` blobs of those sizes, then 100 small
-     ones on the same socket. Leave the sizes and `MANY` out to skip blobs.
+     ones on the same socket. Leave the sizes and `MANY` out to skip blobs. With several devices
+     connected, pick one with `DEVICE=<deviceKey>`.
 
 Native log lines: `xcrun simctl spawn <udid> log stream --predicate 'subsystem == "nitro-ui-debugger"'`.
 
 ## Android
 
-1. The two app changes of iOS step 1.
+1. As iOS step 1.
 2. Start an existing AVD without saving anything to it: `emulator -avd <name> -read-only`.
 3. Build: `bunx nitro-ui android --build-only --abi arm64-v8a`, then `adb install -r <the APK it prints>`.
 4. Start the dev server: `bunx nitro-ui start` (`r` reloads the app). Its first bundle request starts the
