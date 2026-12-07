@@ -15,6 +15,7 @@
 
 #include <atomic>
 #include <condition_variable>
+#include <csignal>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
@@ -202,6 +203,8 @@ void serve(Core& core) {
 int main(int argc, char** argv) {
   if (argc < 2) die("usage: bridge <port> [--local-buffer-acks]");
   const bool localBufferAcks = argc > 2 && std::string(argv[2]) == "--local-buffer-acks";
+  // The hub closes while we may still be writing; that is a failed write, not a reason to die.
+  std::signal(SIGPIPE, SIG_IGN);
   const int fd = dial(static_cast<uint16_t>(std::atoi(argv[1])));
   {
     Core core;

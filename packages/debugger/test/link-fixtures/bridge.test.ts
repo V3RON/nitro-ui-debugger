@@ -144,16 +144,18 @@ describe("C++ link ↔ TypeScript link over a WebSocket", () => {
   }, 60_000);
 });
 
-describe("JSON ahead of bulk data on a slow network (20 MB/s)", () => {
+describe("JSON ahead of bulk data on a slow network (5 MB/s)", () => {
   // What a reply waits behind is the channel data the device handed to its socket before it. The
   // scheduler stops at 256 KiB unacknowledged, one 64 KiB message past which is the most it can add.
   // Measured here as the channel bytes that arrive between asking and being answered, so it also
-  // holds what is sent while the question travels: 192 KiB of slack covers about 9 ms of that.
+  // holds what is sent while the question travels: 192 KiB of slack covers about 39 ms of that.
+  // The network is slow enough that a sender short of CPU still gets far ahead of it when nothing
+  // holds it back.
   const BOUND = 512 * KiB;
   const total = 12 * MiB;
 
   async function measure(args: string[]) {
-    const hub = await device({ throttle: 20, args });
+    const hub = await device({ throttle: 5, args });
     const { channels } = await hub.request("Bridge.download", { size: total });
     const transfer = drain(channels[0]!.readable);
     let finished = false;
