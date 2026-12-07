@@ -19,9 +19,9 @@ Wave 2: T1, T2, T3 merged (wire + ABI frozen). Wave 2 done: T1–T4, T7, T8 merg
 | T6 | implementing | task/T6-android | `wave3-T6-r0` | 0 | brief: briefs/T6.md. Holds the device session (one -read-only emulator) |
 | T7 | done | main | `wave2-T7-r0`, fixer `wave2-T7-r1fix`; reviewers `rev-T7-r1`, `rev-T7-r2` | 2 | PASS r2 (reviews/T7-r2.md); merged. `sendBlob` throws until wired to T4 (BlobSinkWiring.cpp, 3 steps); at wiring also: guard empty `abort` in `~ReplyChannels`, use `Request::connection` in the reconnect test, size check before opening channels (r2 nits). Old NitroDebugger placeholder → T5 |
 | T8 | done | main | `wave2-T8-r0`, fixer `wave2-T8-r1fix`; reviewers `rev-T8-r1`, `rev-T8-r2` | 2 | PASS r2 (reviews/T8-r2.md); orchestrator fixed late disable on a moved key; merged |
-| T9 | blocked (T5–T8) | | | | |
+| T9 | deferred (user, 2026-12-07) | | | | |
 | T10a | merged | task/T10a-sample | `wave3-T10a-r0`; reviewer `rev-T10a-r1` | 1 | review r1 PASS; minor fixed at merge (Android initializer skips unless debuggable); root workspaces gained `apps/*/Modules/*`; device check (iOS + Android) by orchestrator after T6 frees the device; for that check, confirm in the hub log that the device asked `Hub.time` |
-| T10 | blocked (T9); sample module comes from T10a | | | | |
+| T10 | blocked (T6) | | | | builds on the T10a sample module instead of T9's domains; takes over the hub relay-ordering fix (D-12 follow-up) |
 | T11 | blocked (T8 / T10) | | | | |
 
 ## Machine
@@ -37,6 +37,7 @@ Wave 2: T1, T2, T3 merged (wire + ABI frozen). Wave 2 done: T1–T4, T7, T8 merg
 - **Device identity matches React Native** (SPEC §4). Parallel copies of one AVD sharing a key is an accepted limitation; the hub keeps both as `#2` rather than flapping.
 - **Device receiving is native-first;** JS gets a subset (SPEC §6.4).
 - **Third-party modules bind optionally** through `dlsym` and the C ABI (SPEC §8).
+- **T9 deferred (user, 2026-12-07):** no `Log` or `Screenshot` domains for now. The E2E (T10) builds on the third-party sample module (`Sample`) and the JS blob fixture instead of a screenshot channel. T9's other follow-up, starting hub relay pipes only after the naming reply is queued, moves to T10. The `Log.entry` / `Screenshot.capture` shapes stay in `packages/protocol` unused.
 - **Domains in v1 (user, 2026-12-07):** define only the foundation domains: `Device`, `Target`, `Hub`, plus `Log` and `Screenshot` for T9's end-to-end proof. Nothing else (no `Network`, `ViewTree` or extra built-ins); those names stay reserved only. T2's `Log.entry` / `Screenshot.capture` shapes accepted.
 - **JS `sendBlob` (user, 2026-12-07, D-9):** only inside a JS handler; returns the channel index for the reply.
 - **Device labels for tools (user, 2026-12-07, D-11):** `DeviceInfo` adds `model`, `osVersion`, `simulatorUdid?`, `avdName?`.
