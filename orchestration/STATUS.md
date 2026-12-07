@@ -36,6 +36,8 @@ Wave 2: T1, T2, T3 merged (wire + ABI frozen). Wave 2 done: T1–T4, T7, T8 merg
 
 ## Decisions on record
 
+- **Two device sessions at once (user, 2026-12-07):** replaces "one native build or device session at a time". The e2e ports (8081 dev server, 9230 hub) are fixed, so runs that need them take turns: check they're free first, and never kill another agent's process. Builds, simulators and `-read-only` emulators can run side by side.
+
 - **No Hermes debugger / CDP.** Too slow.
 - **Ships as a separate package.** Can move into core later (SPEC §10).
 - **Device identity matches React Native** (SPEC §4). Parallel copies of one AVD sharing a key is an accepted limitation; the hub keeps both as `#2` rather than flapping.
