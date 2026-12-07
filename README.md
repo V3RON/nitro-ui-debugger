@@ -22,11 +22,11 @@ The packages aren't published to npm.
 
 ## Check the whole stack
 
-<!-- T10: confirm -->
-
 `scripts/e2e.ts` builds the example app and runs it on two iOS Simulators and one Android emulator, through the real dev server and hub. It creates its own simulators and removes them, and starts an existing AVD read-only. You need Xcode, the Android SDK with an AVD, and at least 8 GB of free disk.
 
 ```sh
 bun scripts/e2e.ts             # both platforms
 bun scripts/e2e.ts --ios       # one platform: --ios or --android
+bun scripts/e2e-release.ts     # Release builds hold no debugger; run after e2e.ts, which keeps the Debug builds it compares with
+bun scripts/e2e-without-debugger.ts   # the app and the sample module run with the debugger removed
 ```

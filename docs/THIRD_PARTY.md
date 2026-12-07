@@ -372,7 +372,6 @@ The costs: every app that uses your module must install the debugger, and `nitro
 
 ## Check your module
 
-<!-- T10: confirm -->
 Run your app with the debugger, then call your domain from a tool. The sample ships its own check, [`tools/check.ts`](../apps/example/Modules/ThirdPartySample/tools/check.ts), which is a good starting point for yours:
 
 ```sh

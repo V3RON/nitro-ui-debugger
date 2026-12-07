@@ -24,7 +24,6 @@ Writing something else? See [Offer your native module to the debugger](THIRD_PAR
 
 3. Register the plugin in your app's `app.json`. Keep your other settings.
 
-<!-- T10: confirm -->
 <!-- snippet: docs/examples/app/app.json -->
 ```json
 {
@@ -86,8 +85,6 @@ The connection belongs to the app process, so it stays open when you reload Java
 
 ## Debug and Release builds
 
-<!-- T10: confirm -->
-
 The debugger works in Debug builds only. You don't need to remove anything before a release.
 
 | | Debug | Release |
@@ -99,6 +96,13 @@ The debugger works in Debug builds only. You don't need to remove anything befor
 | `sendBlob` | Works inside a handler | Returns `-1` |
 
 The package itself still ships in Release, because it's an ordinary dependency. So does the code of your own domains: it's app code, and it never gets called.
+
+To keep your domains' code out of Release bundles too, load it only in development, as the example app does in `apps/example/src/index.tsx`:
+
+<!-- snippet: apps/example/src/index.tsx -->
+```ts
+if (__DEV__) require('./debug/fixture')
+```
 
 ## Simulators and emulators
 
