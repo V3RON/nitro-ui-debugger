@@ -16,7 +16,7 @@ Wave 2: T1, T2, T3 merged (wire + ABI frozen). Wave 2 done: T1–T4, T7, T8 merg
 | T3 | done | main | `wave1-T3-r0`, fixer `wave1-T3-r1fix`; reviewers `rev-T3-r1`, `rev-T3-r2` | 2 | PASS r2 (reviews/T3-r2.md); orchestrator fixed listener guard; D-10; merged. **C ABI, wire format and `protocol: 1` frozen** (additive changes only) |
 | T4 | done | main | `wave2-T4-r0`, fixer `wave2-T4-r1fix`; reviewers `rev-T4-r1`, `rev-T4-r2` | 2 | PASS r2 (reviews/T4-r2.md); D-12; merged with JS sendBlob wired. T9 follow-up: hub relay pipes start after the naming reply is queued |
 | T5 | done | main | `wave3-T5-r0`; reviewer `rev-T5-r1` | 1 | PASS (reviews/T5-r1.md); orchestrator fixed the blob byte compare; merged. Follow-ups: per-attempt connect timeout (physical devices, T11 note); example app.json must register the plugin (T10) |
-| T6 | implementing | task/T6-android | `wave3-T6-r0` | 0 | brief: briefs/T6.md. Holds the device session (one -read-only emulator) |
+| T6 | in review | task/T6-android | `wave3-T6-r0`; reviewer `rev-T6-r1` | 1 | report in (ec6be73); device check passed on one Pixel_8 emulator per report; open risk: ~46 ms for back-to-back requests on the emulator |
 | T7 | done | main | `wave2-T7-r0`, fixer `wave2-T7-r1fix`; reviewers `rev-T7-r1`, `rev-T7-r2` | 2 | PASS r2 (reviews/T7-r2.md); merged. `sendBlob` throws until wired to T4 (BlobSinkWiring.cpp, 3 steps); at wiring also: guard empty `abort` in `~ReplyChannels`, use `Request::connection` in the reconnect test, size check before opening channels (r2 nits). Old NitroDebugger placeholder → T5 |
 | T8 | done | main | `wave2-T8-r0`, fixer `wave2-T8-r1fix`; reviewers `rev-T8-r1`, `rev-T8-r2` | 2 | PASS r2 (reviews/T8-r2.md); orchestrator fixed late disable on a moved key; merged |
 | T9 | deferred (user, 2026-12-07) | | | | |
@@ -27,7 +27,7 @@ Wave 2: T1, T2, T3 merged (wire + ABI frozen). Wave 2 done: T1–T4, T7, T8 merg
 ## Machine
 
 - Free disk at last check: about 13 GB on 2026-12-07 (minimum for native builds: 8 GB).
-- Devices in use: T6 (one `-read-only` emulator from an existing AVD). The orchestrator's T10a iOS check waits until T6 frees the device. Spike simulators deleted; emulators stopped.
+- Devices in use: orchestrator, T10a device check (iOS, then Android). T6 freed the emulator. Spike simulators deleted; emulators stopped.
 - Dev server: not running.
 
 ## Decisions on record
