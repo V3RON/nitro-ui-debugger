@@ -6,6 +6,7 @@
 
 #include "../core/Json.hpp"
 
+#include <algorithm>
 #include <cstdio>
 #include <exception>
 #include <random>
@@ -13,6 +14,8 @@
 
 namespace nitrodebugger {
 namespace {
+
+constexpr auto kSilenceLimit = kHeartbeatInterval * kHeartbeatMaxMissedPongs;
 
 std::string randomChannelId() {
   static const char* const digits = "0123456789abcdef";
@@ -127,7 +130,7 @@ std::shared_ptr<Transport> DeviceLink::connected(uint64_t connection, std::share
   // that message, so a send-only channel is never over before the peer could accept it.
   const wire::Link::Options options{true, raw->pingCarriesPayload(), true};
   std::lock_guard lock(_mutex);
-  _connections[connection] = Connection{raw, wire::Link::create(_env, options)};
+  _connections[connection] = Connection{raw, wire::Link::create(_env, options), _env.now(), std::nullopt};
   return std::make_shared<Socket>(weak_from_this(), connection, std::move(raw));
 }
 
@@ -162,10 +165,11 @@ void DeviceLink::binary(uint64_t connection, std::vector<uint8_t> frame) {
 
 void DeviceLink::pong(uint64_t connection, std::optional<std::string> payload) {
   std::lock_guard lock(_mutex);
-  if (wire::Link* link = find(connection)) {
-    link->pong(payload);
-    scheduleLocked();
-  }
+  const auto found = _connections.find(connection);
+  if (found == _connections.end()) return;
+  found->second.unanswered.reset(); // any pong shows the socket is alive
+  found->second.link->pong(payload);
+  scheduleLocked();
 }
 
 void DeviceLink::disconnected(uint64_t connection) {
@@ -232,9 +236,16 @@ void DeviceLink::flush() {
   {
     std::lock_guard lock(_mutex);
     _flushPosted = false;
-    for (const auto& [id, connection] : _connections) {
+    for (auto& [id, connection] : _connections) {
       connection.link->pump();
       auto outbox = connection.link->takeOutbox();
+      const bool pings = std::any_of(outbox.begin(), outbox.end(),
+                                     [](const auto& message) { return message.kind == wire::Outbound::Kind::Ping; });
+      // Every acknowledgement ping counts for the heartbeat too.
+      if (pings) {
+        connection.pinged = _env.now();
+        if (!connection.unanswered) connection.unanswered = connection.pinged;
+      }
       if (!outbox.empty()) sends.emplace_back(connection.raw, std::move(outbox));
     }
     callbacks.swap(_callbacks);
@@ -279,12 +290,37 @@ void DeviceLink::reportNoPing(const std::shared_ptr<Transport>& raw) {
   }
 }
 
+bool DeviceLink::beatLocked(Connection& connection) {
+  // A socket that cannot ping cannot be judged by its pongs; `reportNoPing` says so.
+  if (connection.dead || connection.raw->lacksPing()) return false;
+  const wire::Time now = _env.now();
+  if (connection.unanswered && now >= *connection.unanswered + kSilenceLimit) {
+    connection.dead = true;
+    return true;
+  }
+  // One ping at a time: while one is unanswered, only the silence limit above runs.
+  if (!connection.unanswered && now >= connection.pinged + kHeartbeatInterval) {
+    connection.pinged = now;
+    connection.link->heartbeat();
+  }
+  return false;
+}
+
 void DeviceLink::armLocked() {
   if (_thread == nullptr) return;
   std::optional<wire::Time> next;
-  for (const auto& [id, connection] : _connections) {
-    const auto deadline = connection.link->nextDeadline();
+  const auto consider = [&next](std::optional<wire::Time> deadline) {
     if (deadline && (!next || *deadline < *next)) next = deadline;
+  };
+  for (const auto& [id, connection] : _connections) {
+    consider(connection.link->nextDeadline());
+    if (connection.dead || connection.raw->lacksPing()) continue;
+    // Never both: an overdue ping that `beatLocked` will not send would wake it again and again.
+    if (connection.unanswered) {
+      consider(*connection.unanswered + kSilenceLimit);
+    } else {
+      consider(connection.pinged + kHeartbeatInterval);
+    }
   }
   if (!next || (_armed && *_armed <= *next)) return;
   _armed = next;
@@ -295,11 +331,22 @@ void DeviceLink::armLocked() {
 }
 
 void DeviceLink::tick(wire::Time at) {
-  std::lock_guard lock(_mutex);
-  // A later wake-up that an earlier one replaced finds nothing due and changes nothing.
-  if (_armed == at) _armed.reset();
-  for (const auto& [id, connection] : _connections) connection.link->expire();
-  scheduleLocked();
+  std::vector<std::shared_ptr<Transport>> silent;
+  {
+    std::lock_guard lock(_mutex);
+    // A later wake-up that an earlier one replaced finds nothing due and changes nothing.
+    if (_armed == at) _armed.reset();
+    for (auto& [id, connection] : _connections) {
+      connection.link->expire();
+      if (_thread != nullptr && beatLocked(connection)) silent.push_back(connection.raw);
+    }
+    scheduleLocked();
+  }
+  // Without the lock: `close` may call back into the Core. The platform logs the close and reconnects.
+  const auto seconds = std::chrono::duration_cast<std::chrono::seconds>(kSilenceLimit).count();
+  for (const auto& raw : silent) {
+    raw->close(kCloseHeartbeatTimeout, "no pong from the hub in " + std::to_string(seconds) + " s");
+  }
 }
 
 std::shared_ptr<DeviceLink> installDeviceLink(Core& core, DeviceLink::Options options) {

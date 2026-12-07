@@ -1,5 +1,6 @@
 // Handshake, origins, limits, duplicate keys, heartbeat, slow peers, and the hub's own lifecycle.
 import { describe, expect, it } from 'bun:test'
+import { HEARTBEAT_INTERVAL_MS, HEARTBEAT_MAX_MISSED_PONGS } from 'nitro-ui-debugger-protocol'
 import { deviceKey } from 'nitro-ui-debugger-protocol/device-key'
 
 import { startHub } from '../hub'
@@ -139,16 +140,16 @@ describe('duplicate keys', () => {
 
   it('a restarted app replaces an old socket that stopped answering', async () => {
     const clock = new FakeClock()
-    const hub = await hubFixture({ clock, heartbeatIntervalMs: 5_000 })
+    const hub = await hubFixture({ clock, heartbeatIntervalMs: HEARTBEAT_INTERVAL_MS })
     const old = await RawSocket.connect(hub.port, '/device')
     old.send(helloMessage({ processId: 'before' }))
     old.answerPings = false
     const tool = await RawSocket.connect(hub.port, '/tool')
     // One interval passes with the ping unanswered: idle, not yet dead.
-    clock.advance(5_000)
+    clock.advance(HEARTBEAT_INTERVAL_MS)
     await until(() => old.pings === 1 && tool.pings === 1, 'the first ping')
     await Bun.sleep(20)
-    clock.advance(5_000)
+    clock.advance(HEARTBEAT_INTERVAL_MS)
     await until(() => old.pings === 2, 'the second ping')
     expect(old.closed).toBe(false)
 
@@ -172,6 +173,19 @@ describe('duplicate keys', () => {
     await second.sync()
     expect(second.closed).toBe(false)
     expect(hub.logger.matching(/^warn .*processId same/)).toHaveLength(1)
+  })
+
+  it('the same process replaces again once a heartbeat window has passed', async () => {
+    const clock = new FakeClock()
+    const hub = await hubFixture({ clock, heartbeatIntervalMs: HEARTBEAT_INTERVAL_MS })
+    const first = await connectDevice(hub, { processId: 'same' })
+    const second = await connectDevice(hub, { processId: 'same' })
+    await until(() => first.closed, 'the first socket to close')
+    // 6 s: longer than the 2 s a device waits to reconnect, so two apps cannot take turns.
+    clock.advance(HEARTBEAT_INTERVAL_MS * HEARTBEAT_MAX_MISSED_PONGS)
+    const third = await connectDevice(hub, { processId: 'same' })
+    expect(third.key).toBe(KEY)
+    await until(() => second.closed, 'the second socket to close')
   })
 
   /** A process that reconnected twice in a row: `stale` holds the key, `current` is on `#2`. */
@@ -275,7 +289,7 @@ describe('duplicate keys', () => {
 describe('heartbeat', () => {
   it('closes a device after 3 missed pongs, and only that one', async () => {
     const clock = new FakeClock()
-    const hub = await hubFixture({ clock, heartbeatIntervalMs: 5_000 })
+    const hub = await hubFixture({ clock, heartbeatIntervalMs: HEARTBEAT_INTERVAL_MS })
     const dead = await RawSocket.connect(hub.port, '/device')
     dead.send(helloMessage())
     dead.answerPings = false
@@ -283,12 +297,12 @@ describe('heartbeat', () => {
     alive.send(helloMessage({ stableId: 'stable-2' }))
 
     for (let tick = 1; tick <= 3; tick++) {
-      clock.advance(5_000)
+      clock.advance(HEARTBEAT_INTERVAL_MS)
       await until(() => dead.pings === tick && alive.pings === tick, `ping ${tick}`)
       await Bun.sleep(20)
       expect(dead.closed).toBe(false)
     }
-    clock.advance(5_000)
+    clock.advance(HEARTBEAT_INTERVAL_MS)
     await until(() => dead.closed, 'the dead device to be closed')
     await until(() => alive.pings === 4, 'the live device to be pinged again')
     expect(alive.closed).toBe(false)

@@ -1,6 +1,6 @@
 # Device check
 
-Checks the app, the dev server's hub and a tool by hand, on one simulator or emulator. To check everything automatically, run `bun scripts/e2e.ts` from the repository root.
+Checks the app, the dev server's hub and a tool by hand, on one simulator or emulator. To check everything automatically, run `bun scripts/e2e.ts` from the repository root. It runs on two simulators and one emulator and also freezes the network under them (`--simulators 1 --soak 120` for one simulator and two idle minutes first).
 
 Run `bun install` at the repository root first. `nitro-ui` commands run in `apps/example`; `bun …-check.ts` commands run in this folder.
 
@@ -39,7 +39,7 @@ With several devices connected, set `DEVICE=<deviceKey>`.
 
 ## Check the Android socket alone
 
-`bun socket-check.ts` is a fake hub on port 9231 that sends fragments, bad frames and close codes, never answers one upgrade and drops one connection. Install the Debug app, stop the dev server (so JavaScript doesn't replace the URL), then point the saved URL at the fake hub and start the app:
+`bun socket-check.ts` is a fake hub on port 9231 that sends fragments, bad frames and close codes, never answers one upgrade, drops one connection and leaves pings unanswered. Install the Debug app, stop the dev server (so JavaScript doesn't replace the URL), then point the saved URL at the fake hub and start the app:
 
 ```sh
 adb reverse tcp:9231 tcp:9231

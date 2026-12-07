@@ -12,6 +12,12 @@
 // state under the lock. Everything is written to the socket from the core's
 // routing thread, so frames keep their order and no lock is held while writing.
 // This class never calls into the Core while holding its lock.
+//
+// Heartbeat (SPEC §5.1, §6.2): a socket here is pinged every
+// `kHeartbeatInterval`, one ping at a time: none goes out while another is
+// unanswered. A socket that gets no pong for `kHeartbeatMaxMissedPongs`
+// intervals after a ping is closed with `kCloseHeartbeatTimeout`, and its
+// platform reports the close and reconnects as for any other.
 #pragma once
 
 #include "../core/Core.hpp"
@@ -58,7 +64,13 @@ private:
   struct Connection {
     std::shared_ptr<Transport> raw;
     std::shared_ptr<wire::Link> link;
+    /** When the last ping was handed to the socket; when it opened, before the first. */
+    wire::Time pinged;
+    /** When the first ping after the last pong was handed over. Empty if none was since. */
+    std::optional<wire::Time> unanswered;
     bool reportedNoPing = false;
+    /** Closed by the heartbeat; the platform has yet to say so. */
+    bool dead = false;
   };
 
   DeviceLink(RoutingThread& thread, Options options);
@@ -72,7 +84,9 @@ private:
   void flush();
   /** Logs, once per connection, that its socket cannot ping. Routing thread. */
   void reportNoPing(const std::shared_ptr<Transport>& raw);
-  /** Keeps one wake-up posted for the earliest accept or stall timer. */
+  /** Pings `connection` if it is due, and returns true if it has stopped answering. Called with the lock held. */
+  bool beatLocked(Connection& connection);
+  /** Keeps one wake-up posted for the earliest accept, stall or heartbeat timer. */
   void armLocked();
   void tick(wire::Time at);
 

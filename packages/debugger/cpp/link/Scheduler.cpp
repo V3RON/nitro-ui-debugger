@@ -103,7 +103,11 @@ void Scheduler::transmit(Outbound message, size_t size) {
 }
 
 void Scheduler::probe() {
-  if (_closed || _probe || _sent == _acked) return;
+  if (_sent != _acked) ping();
+}
+
+void Scheduler::ping() {
+  if (_closed || _probe) return;
   _probe = _sent;
   if (_pingCarriesPayload) _outstanding.insert(_sent);
   _outbox.push_back(Outbound{Outbound::Kind::Ping, std::to_string(_sent), {}});

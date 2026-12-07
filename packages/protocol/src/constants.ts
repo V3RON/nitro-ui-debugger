@@ -15,9 +15,9 @@ export const JS_REQUEST_TIMEOUT_MS = 5_000
 /** A device's timeout for its own requests to the hub or tools (§7.5). */
 export const DEVICE_REQUEST_TIMEOUT_MS = 10_000
 
-/** The hub pings this often (§5.1). */
-export const HEARTBEAT_INTERVAL_MS = 5_000
-/** The hub closes a socket that misses this many pongs in a row (§5.1). */
+/** The hub and the device each ping this often (§5.1). */
+export const HEARTBEAT_INTERVAL_MS = 2_000
+/** Each closes a socket that misses this many pongs in a row (§5.1). */
 export const HEARTBEAT_MAX_MISSED_PONGS = 3
 
 /** A device retries this long after its socket closes (§6.2). */
@@ -31,6 +31,8 @@ export const MAX_FRAME_BYTES = 16 * 1024 * 1024
 export const CLOSE_MESSAGE_TOO_BIG = 1009
 /** `protocol` or `link` in `Device.hello` doesn't match the hub's (§5.3). */
 export const CLOSE_VERSION_MISMATCH = 4001
+/** A device got no pong for {@link HEARTBEAT_MAX_MISSED_PONGS} intervals and gave the socket up (§5.1). */
+export const CLOSE_HEARTBEAT_TIMEOUT = 4002
 
 export const ERROR_CODES = ['TargetUnavailable', 'MethodNotFound', 'InvalidParams', 'Timeout', 'Internal'] as const
 
