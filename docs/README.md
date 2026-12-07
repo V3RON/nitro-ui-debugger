@@ -53,7 +53,7 @@ To see your app as a tool does, run this from the repository root:
 bun docs/examples/tool/list-devices.ts
 ```
 
-To show your app's own data to tools, follow [Make your library debuggable](THIRD_PARTY.md#from-javascript). The same functions work in app code.
+To show your app's own data to tools, follow [Make your library debuggable](THIRD_PARTY.md#from-javascript). The same functions work in app code. A library that plugs into the debugger lists it as a peer dependency, so you install it as above; its instructions say what else to load.
 
 ## Plugin options
 
@@ -67,7 +67,7 @@ All are optional.
 
 ## Release builds
 
-The debugger works in Debug builds only, so you have nothing to remove before a release. In Release, the plugin does nothing, the native debugger isn't compiled and `nitro-ui-debugger`'s functions do nothing (`sendBlob` returns -1).
+The debugger works in Debug builds only, so you have nothing to remove before a release. In Release, the plugin does nothing, the native debugger isn't compiled and `nitro-ui-debugger`'s functions do nothing, in JavaScript, Swift and Kotlin (`sendBlob` returns -1).
 
 Your own debug code is app code. To keep it out of Release bundles, load it only in development:
 
