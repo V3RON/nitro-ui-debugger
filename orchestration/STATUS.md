@@ -21,13 +21,13 @@ Wave 2: T1, T2, T3 merged (wire + ABI frozen). Wave 2 done: T1–T4, T7, T8 merg
 | T8 | done | main | `wave2-T8-r0`, fixer `wave2-T8-r1fix`; reviewers `rev-T8-r1`, `rev-T8-r2` | 2 | PASS r2 (reviews/T8-r2.md); orchestrator fixed late disable on a moved key; merged |
 | T9 | deferred (user, 2026-12-07) | | | | |
 | T10a | merged | task/T10a-sample | `wave3-T10a-r0`; reviewer `rev-T10a-r1` | 1 | review r1 PASS; minor fixed at merge; root workspaces gained `apps/*/Modules/*`. **iOS device check passed** (2026-12-07, own simulator, deleted): `tools/check.ts --udid` all ok at first launch, after a JS reload and after a hub restart; one registration log line per process. `Hub.time` from the device is proven by the host `present` test (simulator and hub share the host clock). **Android device check passed** (2026-12-07, Pixel_8 `-read-only`, killed): `llvm-nm -D` on the APK's library shows `nitro_debug_api_v1` and `ThirdPartySampleStartup_nativeBind`; `tools/check.ts --avd Pixel_8` all ok, before and after a JS reload; one registration line in logcat; no `UnsatisfiedLinkError` |
-| T10 | ready to start | task/T10-e2e | | | brief `briefs/T10.md`; builds on the T10a sample module; takes over the hub relay-ordering fix |
+| T10 | implementing | task/T10-e2e | `wave4-T10-r0` | | brief `briefs/T10.md`; builds on the T10a sample module; takes over the hub relay-ordering fix |
 | T11 | blocked (T8 / T10) | | | | |
 
 ## Machine
 
 - Free disk at last check: about 13 GB on 2026-12-07 (minimum for native builds: 8 GB).
-- Devices in use: none. Next: T10 holds the device session. Disk 11 GB free. Spike simulators deleted; emulators stopped.
+- Devices in use: T10 (its own simulators, one `-read-only` emulator). Disk 11 GB free. Spike simulators deleted; emulators stopped.
 - Dev server: not running.
 
 ## Decisions on record
