@@ -1,0 +1,22 @@
+{
+  "environment": "bare",
+  "cxxNamespace": [
+    "app",
+    "spikehard"
+  ],
+  "apple": {
+    "moduleName": "SpikeHard"
+  },
+  "android": {
+    "namespace": [
+      "app",
+      "spikehard"
+    ],
+    "cxxLibName": "SpikeHard"
+  },
+  "ignorePaths": [
+    "**/node_modules",
+    "**/.build",
+    "**/.swiftpm"
+  ]
+}

@@ -1,0 +1,22 @@
+{
+  "environment": "bare",
+  "cxxNamespace": [
+    "app",
+    "spikedebug"
+  ],
+  "apple": {
+    "moduleName": "SpikeDebug"
+  },
+  "android": {
+    "namespace": [
+      "app",
+      "spikedebug"
+    ],
+    "cxxLibName": "SpikeDebug"
+  },
+  "ignorePaths": [
+    "**/node_modules",
+    "**/.build",
+    "**/.swiftpm"
+  ]
+}

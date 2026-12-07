@@ -1,0 +1,116 @@
+$  bun q4-relay.ts
+{
+ "serverMode": "ack",
+ "toolReadMBps": 1,
+ "bytes": 20000000,
+ "wallMs": 20032,
+ "MBps": 1,
+ "integrityOk": true,
+ "toolAcceptedSynchronouslyOnMessage": true,
+ "forwardedMessage": {
+  "id": 7,
+  "result": {
+   "snapshot": {
+    "channel": 0
+   }
+  },
+  "channels": [
+   "5e1594ecf1ba40c1a3385863b539e99f"
+  ]
+ },
+ "deviceChannelId": "ecacbdf860474877b9a6e2d8c32d32f5",
+ "idRewritten": true,
+ "maxHubHeldBytes_deviceDataInMinusToolDataOut": 4259840,
+ "maxHubToolUnsentBytes": 262164,
+ "maxHubToolGetBufferedAmount": 0,
+ "maxHubRssGrowthMiB": 35.6,
+ "maxEndToEndInFlight_deviceWrittenMinusToolRead": 8454144,
+ "warnings": []
+}
+$ SERVER_MODE=buffered bun q4-relay.ts
+{
+ "serverMode": "buffered",
+ "toolReadMBps": 1,
+ "bytes": 20000000,
+ "wallMs": 20035,
+ "MBps": 1,
+ "integrityOk": true,
+ "toolAcceptedSynchronouslyOnMessage": true,
+ "forwardedMessage": {
+  "id": 7,
+  "result": {
+   "snapshot": {
+    "channel": 0
+   }
+  },
+  "channels": [
+   "a5aa8a201b1c4e469b99e47044bf2c80"
+  ]
+ },
+ "deviceChannelId": "48a3aa6b50764d43afae8eb891aebe6e",
+ "idRewritten": true,
+ "maxHubHeldBytes_deviceDataInMinusToolDataOut": 4259840,
+ "maxHubToolUnsentBytes": 0,
+ "maxHubToolGetBufferedAmount": 0,
+ "maxHubRssGrowthMiB": 34.2,
+ "maxEndToEndInFlight_deviceWrittenMinusToolRead": 8454144,
+ "warnings": []
+}
+$ TOOL_MBPS=0 bun q4-relay.ts
+{
+ "serverMode": "ack",
+ "toolReadMBps": "unlimited",
+ "bytes": 20000000,
+ "wallMs": 73,
+ "MBps": 272.85,
+ "integrityOk": true,
+ "toolAcceptedSynchronouslyOnMessage": true,
+ "forwardedMessage": {
+  "id": 7,
+  "result": {
+   "snapshot": {
+    "channel": 0
+   }
+  },
+  "channels": [
+   "52d2cc7d22fb42468b76255690ff405b"
+  ]
+ },
+ "deviceChannelId": "0738274957e546e3935a1736a54a3449",
+ "idRewritten": true,
+ "maxHubHeldBytes_deviceDataInMinusToolDataOut": 1638400,
+ "maxHubToolUnsentBytes": 262164,
+ "maxHubToolGetBufferedAmount": 0,
+ "maxHubRssGrowthMiB": 33,
+ "maxEndToEndInFlight_deviceWrittenMinusToolRead": 11021568,
+ "warnings": []
+}
+$ TOOL_MBPS=0 SERVER_MODE=buffered bun q4-relay.ts
+{
+ "serverMode": "buffered",
+ "toolReadMBps": "unlimited",
+ "bytes": 20000000,
+ "wallMs": 73,
+ "MBps": 273.13,
+ "integrityOk": true,
+ "toolAcceptedSynchronouslyOnMessage": true,
+ "forwardedMessage": {
+  "id": 7,
+  "result": {
+   "snapshot": {
+    "channel": 0
+   }
+  },
+  "channels": [
+   "ab20c5e0ee264e69a0696d921fe7bc2b"
+  ]
+ },
+ "deviceChannelId": "4e19fcaa55ef4501a5d612c5c166bbf2",
+ "idRewritten": true,
+ "maxHubHeldBytes_deviceDataInMinusToolDataOut": 0,
+ "maxHubToolUnsentBytes": 0,
+ "maxHubToolGetBufferedAmount": 0,
+ "maxHubRssGrowthMiB": 33.1,
+ "maxEndToEndInFlight_deviceWrittenMinusToolRead": 10551296,
+ "warnings": []
+}

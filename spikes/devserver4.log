@@ -1,0 +1,68 @@
+
+       ⠤⠬⠭⠭⠭⠭⠭⠤⠤⠤⠬⠭⠭⠥
+  ⠤⠤⠤⠬⠍⠉⠩⠭⠭⠍⠩⠭⠭⠭⠭⠉⠁⠈⠁
+       ⠈⠉⠭⠥⠄⠠⠭⠭⠍  ⠐⣶⣄  ⠒⡖⠂⠰⠆ ⣀           ⢲⡖⠂ ⠐⢲⠂⠒⣶⠒
+         ⠤⠭⠥⠍⠉     ⡇⠙⢷⡄ ⡇ ⢺⡇⠘⣿⠛⠋⢺⡗⠛⢣⡞⠉⠉⢳⡄⢸⡇   ⢸  ⣿
+        ⠉⠉         ⡇  ⠻⣦⡇ ⢸⡇ ⣿  ⢸⡇ ⢸⡇  ⢸⡇⠸⣇   ⡼  ⣿
+                  ⠐⠓⠂  ⠈⠃ ⠚⠓ ⠛⠒⠊⠚⠓⠂ ⠙⠒⠒⠋  ⠙⠓⠒⠚⠁ ⠒⠛⠒
+
+  › NitroUI waiting on http://localhost:8081
+
+  i        Build and open iOS
+  shift+i  Open iOS without building
+  a        Build and open Android
+  shift+a  Open Android without building
+  r        Reload apps
+  m        Toggle dev menu
+  c        Clear terminal
+  ?        Show help
+  q        Quit (or Ctrl+C)
+
+[spike-plugin] {"at":1796636735709,"source":"plugin","event":"factory","context":{"root":"~/.t3/scratch/2026-12-07-see-margelo-nitro-ui-it-a751f684/debug-stack/spikes/SpikeApp","platform":"android","mode":"development"},"call":1,"argv":["~/.t3/scratch/2026-12-07-see-margelo-nitro-ui-it-a751f684/debug-stack/spikes/SpikeApp/node_modules/.bun/nitro-ui-bundler@0.4.0+df3bc1e5449fa43e/node_modules/nitro-ui-bundler/src/dev.ts","~/.t3/scratch/2026-12-07-see-margelo-nitro-ui-it-a751f684/debug-stack/spikes/SpikeApp/src/index.tsx","--ios-project","~/.t3/scratch/2026-12-07-see-margelo-nitro-ui-it-a751f684/debug-stack/spikes/SpikeApp/ios/NitroUI.xcodeproj","--ios-scheme","NitroUI","--react-compiler","true","--root","~/.t3/scratch/2026-12-07-see-margelo-nitro-ui-it-a751f684/debug-stack/spikes/SpikeApp","--plugins","[[\"app-spikedebug/plugin\",{\"port\":9230,\"reloads\":3,\"reloadAfterMs\":6000,\"logFile\":\"~/.t3/scratch/2026-12-07-see-margelo-nitro-ui-it-a751f684/debug-stack/spikes/spike-hub.jsonl\"}]]"],"hubAlreadyRunning":false}
+[spike-hub] {"at":1796636735712,"source":"hub","event":"hub listening","port":9230,"pid":39935}
+[spike-hub] {"at":1796636735729,"source":"hub","event":"serial port","serial":"emulator-5554","port":9231}
+[spike-plugin] {"at":1796636735744,"source":"plugin","event":"adb reverse","serial":"emulator-5554","devicePort":9230,"hostPort":9231,"exitCode":0}
+[spike-hub] {"at":1796636735746,"source":"hub","event":"serial port","serial":"emulator-5556","port":9232}
+[spike-plugin] {"at":1796636735760,"source":"plugin","event":"adb reverse","serial":"emulator-5556","devicePort":9230,"hostPort":9232,"exitCode":0}
+[spike-plugin] {"at":1796636735761,"source":"plugin","event":"options","platform":"android","input":"~/.t3/scratch/2026-12-07-see-margelo-nitro-ui-it-a751f684/debug-stack/spikes/SpikeApp/src/index.tsx","entry":"~/.t3/scratch/2026-12-07-see-margelo-nitro-ui-it-a751f684/debug-stack/spikes/SpikeApp/src/index.tsx","oneShot":false}
+[spike-plugin] {"at":1796636735763,"source":"plugin","event":"buildStart","platform":"android","watchMode":false}
+[spike-plugin] {"at":1796636735764,"source":"plugin","event":"inject","platform":"android","id":"~/.t3/scratch/2026-12-07-see-margelo-nitro-ui-it-a751f684/debug-stack/spikes/SpikeApp/src/index.tsx"}
+[spike-hub] {"at":1796636736145,"source":"hub","event":"device socket open","hubId":1}
+[spike-hub] {"at":1796636736148,"source":"hub","event":"hello","hubId":1,"viaSerial":"emulator-5554","connectionId":"ef2eb955-2824-41ed-83e3-90b60b02572a","identity":{"platform":"android","ANDROID_ID":"8fc8cbfd4e1c5a8d","avdName.reflection":"Pixel_8","avdName.getprop":"Pixel_8","kernelAvdName.getprop":null,"qemu.getprop":"1","serialno.getprop":null,"model":"sdk_gphone64_arm64","device":"emu64a","product":"sdk_gphone64_arm64","hardware":"ranchu","sdk":36,"packageName":"com.example.spikeapp","pid":4346}}
+[spike-hub] {"at":1796636736150,"source":"hub","event":"reply","hubId":1,"id":1,"method":"ThirdParty.report","ms":2,"result":{"boundFrom":"activityInitializer","at":1796636735208,"foundViaRtldDefault":true,"foundViaOwnImage":true,"image":"libNitroUIRuntime.so","foundV999":false,"apiVersion":1,"apiSize":40,"registered":0,"subscription":1}}
+[spike-hub] {"at":1796636736150,"source":"hub","event":"reply","hubId":1,"id":2,"method":"HardParty.report","ms":2,"result":{"boundFrom":"activityInitializer","at":1796636735207,"registered":0}}
+[spike-hub] {"at":1796636736151,"source":"hub","event":"reply","hubId":1,"id":3,"method":"ThirdParty.ping","ms":3,"result":{"pong":true,"pings":1}}
+[spike-hub] {"at":1796636736151,"source":"hub","event":"reply","hubId":1,"id":4,"method":"ThirdParty.echo","ms":3,"result":{"hello":"third","n":42}}
+[spike-hub] {"at":1796636736151,"source":"hub","event":"reply","hubId":1,"id":5,"method":"HardParty.whoami","ms":3,"result":{"module":"SpikeHard","linkedAtBuildTime":true}}
+[spike-hub] {"at":1796636736151,"source":"hub","event":"reply","hubId":1,"id":6,"method":"ThirdParty.callLocal","ms":3,"result":{"viaLocalCall":{"module":"SpikeHard","linkedAtBuildTime":true},"error":null}}
+[spike-hub] {"at":1796636736151,"source":"hub","event":"device request","hubId":1,"method":"Hub.time","params":{"askedBy":"SpikeThird"}}
+[spike-hub] {"at":1796636736151,"source":"hub","event":"reply","hubId":1,"id":8,"method":"Nope.missing","ms":3,"error":{"message":"TargetUnavailable: no domain Nope"}}
+[spike-hub] {"at":1796636736151,"source":"hub","event":"device event","hubId":1,"method":"ThirdParty.gotBroadcast","params":{"count":1,"received":{"n":1}}}
+[spike-hub] {"at":1796636736151,"source":"hub","event":"binary","hubId":1,"type":2,"channel":7,"size":12,"sum":1688299620,"text":"yranib-olleh"}
+[spike-hub] {"at":1796636736152,"source":"hub","event":"reply","hubId":1,"id":7,"method":"ThirdParty.callHub","ms":4,"result":{"hubSaid":{"now":1796636736151,"from":"hub"},"error":null}}
+[spike-hub] {"at":1796636736165,"source":"hub","event":"device event","hubId":1,"method":"Spike.blob","params":{"generation":1,"size":262144,"sum":3162636288}}
+[spike-hub] {"at":1796636736177,"source":"hub","event":"binary","hubId":1,"type":2,"channel":1001,"size":262144,"sum":3162636288}
+[spike-hub] {"at":1796636737659,"source":"hub","event":"reply","hubId":1,"id":9,"method":"JsDomain.echo","ms":6,"result":{"method":"JsDomain.echo","params":{"seq":9},"generation":1,"at":1796636737289}}
+[spike-hub] {"at":1796636738456,"source":"hub","event":"reply","hubId":1,"id":11,"method":"ThirdParty.ping","ms":2,"result":{"pong":true,"pings":2}}
+[spike-hub] {"at":1796636738456,"source":"hub","event":"reply","hubId":1,"id":12,"method":"Device.state","ms":2,"result":{"generation":1,"liveRuntimes":1,"destroyedRuntimes":0,"connections":1,"connectionId":"ef2eb955-2824-41ed-83e3-90b60b02572a","textIn":14,"textOut":14,"binaryIn":1,"binaryOut":2,"listeners":1,"domains":[{"name":"HardParty","owner":0},{"name":"JsDomain","owner":1},{"name":"ThirdParty","owner":0}],"marks":["activityInitializer (Android) @1796636735183 thread=9090","connecting from saved URL before JS @1796636735204 thread=9090","connecting (saved) to ws://localhost:9230/device @17966367352…
+[spike-hub] {"at":1796636740152,"source":"hub","event":"reply","hubId":1,"id":14,"method":"Device.state","ms":2,"result":{"generation":1,"liveRuntimes":1,"destroyedRuntimes":0,"connections":1,"connectionId":"ef2eb955-2824-41ed-83e3-90b60b02572a","textIn":16,"textOut":15,"binaryIn":1,"binaryOut":2,"listeners":1,"domains":[{"name":"HardParty","owner":0},{"name":"JsDomain","owner":1},{"name":"ThirdParty","owner":0}],"marks":["activityInitializer (Android) @1796636735183 thread=9090","connecting from saved URL before JS @1796636735204 thread=9090","connecting (saved) to ws://localhost:9230/device @17966367352…
+[spike-hub] {"at":1796636741155,"source":"hub","event":"reply","hubId":1,"id":10,"method":"JsDomain.block","ms":3004,"result":{"method":"JsDomain.block","params":{"ms":3000},"generation":1,"at":1796636740786}}
+[spike-hub] {"at":1796636741156,"source":"hub","event":"reply","hubId":1,"id":13,"method":"JsDomain.echo","ms":2002,"result":{"method":"JsDomain.echo","params":{"seq":13},"generation":1,"at":1796636740786}}
+[spike-hub] {"at":1796636741156,"source":"hub","event":"reply","hubId":1,"id":15,"method":"JsDomain.echo","ms":499,"result":{"method":"JsDomain.echo","params":{"seq":15},"generation":1,"at":1796636740786}}
+[spike-hub] {"at":1796636742169,"source":"hub","event":"reply","hubId":1,"id":16,"method":"JsDomain.echo","ms":11,"result":{"method":"JsDomain.echo","params":{"seq":16},"generation":1,"at":1796636741798}}
+[spike-hub] {"at":1796636742184,"source":"hub","event":"device event","hubId":1,"method":"Target.destroyed","params":{"target":"js","generation":1}}
+[spike-hub] {"at":1796636742280,"source":"hub","event":"device event","hubId":1,"method":"Target.created","params":{"target":"js","generation":2}}
+[spike-hub] {"at":1796636742296,"source":"hub","event":"device event","hubId":1,"method":"Spike.blob","params":{"generation":2,"size":262144,"sum":3162636288}}
+[spike-hub] {"at":1796636742302,"source":"hub","event":"binary","hubId":1,"type":2,"channel":1001,"size":262144,"sum":3162636288}
+[spike-hub] {"at":1796636743665,"source":"hub","event":"reply","hubId":1,"id":17,"method":"JsDomain.echo","ms":4,"result":{"method":"JsDomain.echo","params":{"seq":17},"generation":2,"at":1796636743295}}
+[spike-hub] {"at":1796636744155,"source":"hub","event":"reply","hubId":1,"id":18,"method":"Device.state","ms":4,"result":{"generation":2,"liveRuntimes":1,"destroyedRuntimes":1,"connections":1,"connectionId":"ef2eb955-2824-41ed-83e3-90b60b02572a","textIn":20,"textOut":24,"binaryIn":1,"binaryOut":3,"listeners":1,"domains":[{"name":"HardParty","owner":0},{"name":"JsDomain","owner":2},{"name":"ThirdParty","owner":0}],"marks":["activityInitializer (Android) @1796636735183 thread=9090","connecting from saved URL before JS @1796636735204 thread=9090","connecting (saved) to ws://localhost:9230/device @17966367352…
+[spike-hub] {"at":1796636745168,"source":"hub","event":"reply","hubId":1,"id":19,"method":"JsDomain.echo","ms":5,"result":{"method":"JsDomain.echo","params":{"seq":19},"generation":2,"at":1796636744798}}
+[spike-plugin] {"at":1796636745794,"source":"plugin","event":"adb reverse","serial":"emulator-5554","devicePort":9230,"hostPort":9231,"exitCode":0}
+[spike-plugin] {"at":1796636745808,"source":"plugin","event":"adb reverse","serial":"emulator-5556","devicePort":9230,"hostPort":9232,"exitCode":0}
+[spike-hub] {"at":1796636746676,"source":"hub","event":"reply","hubId":1,"id":20,"method":"JsDomain.echo","ms":8,"result":{"method":"JsDomain.echo","params":{"seq":20},"generation":2,"at":1796636746306}}
+[spike-hub] {"at":1796636748157,"source":"hub","event":"reply","hubId":1,"id":21,"method":"Device.state","ms":4,"result":{"generation":2,"liveRuntimes":1,"destroyedRuntimes":1,"connections":1,"connectionId":"ef2eb955-2824-41ed-83e3-90b60b02572a","textIn":23,"textOut":27,"binaryIn":1,"binaryOut":3,"listeners":1,"domains":[{"name":"HardParty","owner":0},{"name":"JsDomain","owner":2},{"name":"ThirdParty","owner":0}],"marks":["activityInitializer (Android) @1796636735183 thread=9090","connecting from saved URL before JS @1796636735204 thread=9090","connecting (saved) to ws://localhost:9230/device @17966367352…
+[spike-hub] {"at":1796636748172,"source":"hub","event":"reply","hubId":1,"id":22,"method":"JsDomain.echo","ms":4,"result":{"method":"JsDomain.echo","params":{"seq":22},"generation":2,"at":1796636747802}}
+[spike-hub] {"at":1796636748308,"source":"hub","event":"device event","hubId":1,"method":"Target.destroyed","params":{"target":"js","generation":2}}
+[spike-hub] {"at":1796636748405,"source":"hub","event":"device event","hubId":1,"method":"Target.created","params":{"target":"js","generation":3}}
+[spike-hub] {"at":1796636748422,"source":"hub","event":"device event","hubId":1,"method":"Spike.blob","params":{"generation":3,"size":262144,"sum":3162636288}}
+[spike-hub] {"at":1796636748426,"source":"hub","event":"binary","hubId":1,"type":2,"channel":1001,"size":262144,"sum":3162636288}

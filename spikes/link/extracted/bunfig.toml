@@ -1,0 +1,2 @@
+[test]
+preload = ["./shims/vi-preload.ts"]
