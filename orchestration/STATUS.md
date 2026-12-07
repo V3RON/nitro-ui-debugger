@@ -4,7 +4,7 @@ Last update: 2026-12-07. **Orchestration running.** Repo: https://github.com/V3R
 
 ## Next step
 
-Wave 2: T1, T2, T3 merged (wire + ABI frozen). Wave 2 done: T1–T4, T7, T8 merged. Wave 3: T5 (iOS) running, started early on T4 round 1; it should merge `main` before its device run (T4 merged). Then T6 (Android). Wiring T7↔T4 happens at the T4 merge. At the T4/T7 merges, wire T7's `BlobSink` to T4's blob helper. Then wave 3: T5 → T6 (devices, one at a time).
+Wave 2: T1, T2, T3 merged (wire + ABI frozen). Wave 2 done: T1–T4, T7, T8 merged. Wave 3: T5 (iOS) merged. Next: T6 (Android), T10a sample module (implementing; orchestrator runs its iOS device check). Wiring T7↔T4 happens at the T4 merge. At the T4/T7 merges, wire T7's `BlobSink` to T4's blob helper. Then wave 3: T5 → T6 (devices, one at a time).
 
 ## Tasks
 
@@ -15,7 +15,7 @@ Wave 2: T1, T2, T3 merged (wire + ABI frozen). Wave 2 done: T1–T4, T7, T8 merg
 | T2 | done | main | `wave1-T2-r0`; reviewer `rev-T2-r1` | 1 | PASS (reviews/T2-r1.md); orchestrator fixed 3 minors + 2 nits (5563dc8); merged |
 | T3 | done | main | `wave1-T3-r0`, fixer `wave1-T3-r1fix`; reviewers `rev-T3-r1`, `rev-T3-r2` | 2 | PASS r2 (reviews/T3-r2.md); orchestrator fixed listener guard; D-10; merged. **C ABI, wire format and `protocol: 1` frozen** (additive changes only) |
 | T4 | done | main | `wave2-T4-r0`, fixer `wave2-T4-r1fix`; reviewers `rev-T4-r1`, `rev-T4-r2` | 2 | PASS r2 (reviews/T4-r2.md); D-12; merged with JS sendBlob wired. T9 follow-up: hub relay pipes start after the naming reply is queued |
-| T5 | in review | task/T5-ios | `wave3-T5-r0`; reviewer `rev-T5-r1` | 1 | report in (319812f): simulator check all green incl. 6 MiB blobs and 100 blobs/socket; Release gate OK; placeholder removed (android/ now empty for T6). Note: example app.json doesn't register the plugin (T10) |
+| T5 | done | main | `wave3-T5-r0`; reviewer `rev-T5-r1` | 1 | PASS (reviews/T5-r1.md); orchestrator fixed the blob byte compare; merged. Follow-ups: per-attempt connect timeout (physical devices, T11 note); example app.json must register the plugin (T10) |
 | T6 | blocked (T3, T4, T7) | | | | |
 | T7 | done | main | `wave2-T7-r0`, fixer `wave2-T7-r1fix`; reviewers `rev-T7-r1`, `rev-T7-r2` | 2 | PASS r2 (reviews/T7-r2.md); merged. `sendBlob` throws until wired to T4 (BlobSinkWiring.cpp, 3 steps); at wiring also: guard empty `abort` in `~ReplyChannels`, use `Request::connection` in the reconnect test, size check before opening channels (r2 nits). Old NitroDebugger placeholder → T5 |
 | T8 | done | main | `wave2-T8-r0`, fixer `wave2-T8-r1fix`; reviewers `rev-T8-r1`, `rev-T8-r2` | 2 | PASS r2 (reviews/T8-r2.md); orchestrator fixed late disable on a moved key; merged |
