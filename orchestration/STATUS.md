@@ -4,16 +4,16 @@ Last update: 2026-12-07. **Orchestration running.** Repo: https://github.com/V3R
 
 ## Next step
 
-Wave 1: delegate T1 ‖ T2 ‖ T3 (briefs ready in `briefs/`). Delegation from the original thread failed: its folder (the scratch root) isn't a git repo, so `delegate_task` worktrees can't be made. The repo is registered as T3 project `nitro-ui-debugger`; the orchestrator must run in a thread of that project. Then: `orchestrator_capabilities`, three `delegate_task` calls per ORCHESTRATION §2, record thread links here.
+Wave 1 running: T1 ‖ T2 ‖ T3 implementers delegated (Sonnet 5.5, effort high, worktrees) from a thread in the repo's own T3 project. On each report: check the report sections (§8.1), then start a fresh Opus reviewer per §7.
 
 ## Tasks
 
 | Task | State | Branch | Delegate | Review round | Note |
 |---|---|---|---|---|---|
 | T0 | done | main | orchestrator | n/a | bun install + nitro-ui prepare OK; deviations D-1…D-5 |
-| T1 | delegating | task/T1-link | | 0 | brief: briefs/T1.md |
-| T2 | delegating | task/T2-protocol | | 0 | brief: briefs/T2.md |
-| T3 | delegating | task/T3-core | | 0 | brief: briefs/T3.md |
+| T1 | implementing | task/T1-link | delegate `wave1-T1-r0` | 0 | brief: briefs/T1.md |
+| T2 | implementing | task/T2-protocol | delegate `wave1-T2-r0` | 0 | brief: briefs/T2.md |
+| T3 | implementing | task/T3-core | delegate `wave1-T3-r0` | 0 | brief: briefs/T3.md |
 | T4 | blocked (T1, T3) | | | | |
 | T5 | blocked (T3, T4, T7) | | | | |
 | T6 | blocked (T3, T4, T7) | | | | |
@@ -25,7 +25,7 @@ Wave 1: delegate T1 ‖ T2 ‖ T3 (briefs ready in `briefs/`). Delegation from t
 
 ## Machine
 
-- Free disk at last check: about 13 GB (minimum for native builds: 8 GB).
+- Free disk at last check: about 13 GB on 2026-12-07 (minimum for native builds: 8 GB).
 - Devices in use: none. Spike simulators deleted; emulators stopped.
 - Dev server: not running.
 
