@@ -4,6 +4,7 @@
 
 #include "JsSession.hpp"
 
+#include "ReplyChannels.hpp"
 #include "core/Json.hpp"
 
 #include <atomic>
@@ -53,45 +54,6 @@ Result runtimeGone() {
   return Result::failure(ErrorCode::TargetUnavailable, "the JS runtime was destroyed");
 }
 
-/** The channels opened for one reply, which are reset again unless their blobs are sent. */
-class ReplyChannels {
-public:
-  ReplyChannels() = default;
-  ~ReplyChannels() {
-    for (const auto& channel : _channels) {
-      if (channel.abort) channel.abort(); // a destructor must not throw
-    }
-  }
-
-  ReplyChannels(const ReplyChannels&) = delete;
-  ReplyChannels& operator=(const ReplyChannels&) = delete;
-
-  bool open(BlobSink& sink, const Request& request, size_t count) {
-    _channels.reserve(count);
-    while (_channels.size() < count) {
-      auto channel = sink.open(request);
-      if (!channel) return false;
-      _channels.push_back(std::move(*channel));
-    }
-    return true;
-  }
-
-  std::vector<std::string> ids() const {
-    std::vector<std::string> ids;
-    for (const auto& channel : _channels) ids.push_back(channel.id);
-    return ids;
-  }
-
-  /** Writes one blob into each channel. The reply naming them must follow. */
-  void send(std::vector<std::vector<uint8_t>> blobs) {
-    for (size_t i = 0; i < _channels.size(); i++) _channels[i].send(std::move(blobs[i]));
-    _channels.clear();
-  }
-
-private:
-  std::vector<BlobChannel> _channels;
-};
-
 } // namespace
 
 struct JsSession::State {
@@ -134,10 +96,8 @@ struct JsSession::State {
     // The core replaces a result that is not JSON with an error, which would name no channel.
     if (!json::isValid(json)) return answer.send(Result::success(std::move(json)));
 
-    // The core replaces an oversized reply too. Checked before any channel is open, so the widest number
-    // and channel ids stand in for the request's id, which the core keeps, and for the ids to come.
-    const Result widest = Result::success(json, std::vector<std::string>(bytes.size(), std::string(32, '0')));
-    if (json::response("-9223372036854775808", widest).size() > kMaxMessageBytes) {
+    // The core replaces an oversized reply too.
+    if (!replyFits(json, bytes.size())) {
       return answer.send(Result::failure(ErrorCode::Internal, "the response is larger than 1 MiB"));
     }
 

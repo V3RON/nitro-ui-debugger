@@ -15,6 +15,15 @@ foreach(symbol
     Java_com_margelo_nitro_app_nitrodebugger_NativeCore_nativeText
     Java_com_margelo_nitro_app_nitrodebugger_NativeCore_nativeBinary
     Java_com_margelo_nitro_app_nitrodebugger_NativeCore_nativePong
-    Java_com_margelo_nitro_app_nitrodebugger_NativeCore_nativeClosed)
+    Java_com_margelo_nitro_app_nitrodebugger_NativeCore_nativeClosed
+    # The Kotlin API (NitroDebug.kt).
+    Java_com_margelo_nitro_app_nitrodebugger_NitroDebugNative_nativeRegister
+    Java_com_margelo_nitro_app_nitrodebugger_NitroDebugNative_nativeUnregister
+    Java_com_margelo_nitro_app_nitrodebugger_NitroDebugNative_nativeEmit
+    Java_com_margelo_nitro_app_nitrodebugger_NitroDebugNative_nativeIsEnabled
+    Java_com_margelo_nitro_app_nitrodebugger_NitroDebugNative_nativeSetEnabledListener
+    Java_com_margelo_nitro_app_nitrodebugger_NitroDebugNative_nativeAddBlob
+    Java_com_margelo_nitro_app_nitrodebugger_NitroDebugNative_nativeSuccess
+    Java_com_margelo_nitro_app_nitrodebugger_NitroDebugNative_nativeFailure)
   target_link_options(NitroUIRuntime PRIVATE "$<$<CONFIG:Debug>:LINKER:--undefined=${symbol}>")
 endforeach()
