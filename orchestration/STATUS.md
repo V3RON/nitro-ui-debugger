@@ -27,7 +27,8 @@ Wave 2: T1, T2, T3 merged (wire + ABI frozen). Wave 2 done: T1–T4, T7, T8 merg
 ## Machine
 
 - Free disk at last check: about 13 GB on 2026-12-07 (minimum for native builds: 8 GB).
-- Devices in use: none. Final e2e done; build output deleted. Disk 11 GB free. Spike simulators deleted; emulators stopped.
+- Devices in use: none. Final e2e done; build output deleted.
+- **Final holistic review:** `rev-final-r1` running (ORCHESTRATION §11). After it: SPEC `[design]`→`[impl]` marks and §13, then the report to the user. Disk 11 GB free. Spike simulators deleted; emulators stopped.
 - Dev server: not running.
 
 ## Decisions on record
