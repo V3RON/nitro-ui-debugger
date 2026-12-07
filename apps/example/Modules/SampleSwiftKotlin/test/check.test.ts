@@ -3,7 +3,7 @@
 import { describe, expect, it } from 'bun:test'
 import { join } from 'node:path'
 
-import { cleanup, hubFixture, type HubFixture } from '../../../../../packages/debugger/plugin/test/harness'
+import { cleanup, connectTool, hubFixture, type HubFixture } from '../../../../../packages/debugger/plugin/test/harness'
 
 const check = join(import.meta.dir, '../../ThirdPartySample/tools/check.ts')
 
@@ -56,6 +56,11 @@ describe('SampleSwiftKotlin on the host', () => {
       console.log(stdout.trimEnd())
       expect(stderr).toBe('')
       expect(code).toBe(0)
+      // The host's `Probe` handler throws, which has to reach the tool as the reply.
+      const tool = await connectTool(fixture)
+      const [info] = (await tool.call('Hub.listDevices')).result as { deviceKey: string }[]
+      const reply = await tool.call('Probe.run', undefined, { device: info!.deviceKey })
+      expect(reply.error).toEqual({ code: 'Internal', message: 'the probe threw' })
     }, 30_000)
   }
 })
