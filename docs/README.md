@@ -67,7 +67,7 @@ All are optional.
 
 ## Release builds
 
-The debugger works in Debug builds only, so you have nothing to remove before a release. In Release, the plugin does nothing, the native debugger isn't compiled and `nitro-ui-debugger`'s functions do nothing.
+The debugger works in Debug builds only, so you have nothing to remove before a release. In Release, the plugin does nothing, the native debugger isn't compiled and `nitro-ui-debugger`'s functions do nothing (`sendBlob` returns -1).
 
 Your own debug code is app code. To keep it out of Release bundles, load it only in development:
 
@@ -107,7 +107,7 @@ adb logcat -s NitroDebugger                                                     
 | `the debugger did not start` in the app's console | The native module isn't in this build. Run `bunx nitro-ui prepare` and rebuild. |
 | `could not connect to the hub` in the app's console | The app didn't load from a dev server. Start it and reload. |
 | `adb not found: Android devices will not reach the hub` | Add `adb` to your `PATH` and restart the dev server. |
-| `the debugger agent was not injected: the entry was not seen` | Check `entry` in `app.json`. |
+| `the debugger agent was not injected: the entry was not seen` | The plugin adds a small script to your app's entry and couldn't find the entry. Check `entry` in `app.json`. |
 | `refused a device: it speaks protocol …` | The app was built with another version of the package. Rebuild and reinstall it. |
 
 ## Security

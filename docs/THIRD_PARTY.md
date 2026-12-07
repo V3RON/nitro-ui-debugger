@@ -12,7 +12,12 @@ The package isn't on npm, so keep your library in this repository's workspace an
 
 Put your debug code in its own entry, such as `acme-cart/debug`, and have apps load it with `if (__DEV__) require('acme-cart/debug')`. Apps that don't load it aren't affected, and Release bundles don't carry it.
 
-The steps below come from [`cart-debug.ts`](examples/app/cart-debug.ts).
+The steps below come from [`cart-debug.ts`](examples/app/cart-debug.ts). Import the functions from `nitro-ui-debugger`:
+
+<!-- snippet: docs/examples/app/cart-debug.ts -->
+```ts
+import { emit, registerDomain, sendBlob, setEnabledListener, type DomainHandler } from 'nitro-ui-debugger'
+```
 
 ### 1. Write a handler
 
@@ -73,7 +78,7 @@ It prints the cart, two `changed` events and the exported CSV.
 
 ### Send events
 
-`emit(domain, event, json)` sends `<domain>.<event>` to the tools that enabled your domain. The event is dropped if none did, the app is disconnected or the params are over 1 MiB. It throws for params that aren't JSON.
+`emit(domain, event, json)` sends `<domain>.<event>` to the tools that enabled your domain. The event is dropped if none did, the app is disconnected or the params are over 1 MiB. It throws for a bad domain or event name, or params that aren't JSON.
 
 To know when someone is listening, set the domain's one listener:
 
@@ -243,10 +248,10 @@ Java_com_margelo_nitro_app_thirdpartysample_ThirdPartySampleStartup_nativeBind(J
 target_link_options(NitroUIRuntime PRIVATE "LINKER:--undefined=Java_com_margelo_nitro_app_thirdpartysample_ThirdPartySampleStartup_nativeBind")
 ```
 
-A misspelled name is accepted silently. After a Debug build, check that each of your symbols is in the library. `llvm-nm` is in the NDK, under `toolchains/llvm/prebuilt/<host>/bin/`.
+A misspelled name is accepted silently. After a Debug build, check that each of your symbols is in the library. `llvm-nm` is in the NDK, under `toolchains/llvm/prebuilt/<host>/bin/`. Set `APK` to the path `bunx nitro-ui android --build-only` prints.
 
 ```sh
-unzip -o android/app/build/outputs/apk/debug/app-debug.apk 'lib/arm64-v8a/libNitroUIRuntime.so' -d /tmp/apk
+unzip -o "$APK" 'lib/arm64-v8a/libNitroUIRuntime.so' -d /tmp/apk
 llvm-nm -D --defined-only /tmp/apk/lib/arm64-v8a/libNitroUIRuntime.so | grep nativeBind
 ```
 
