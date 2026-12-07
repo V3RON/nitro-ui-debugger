@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
-# Host tests for the C++ core and link: plain, ASan + UBSan, TSan, then the symbol checks. Each pass
-# also runs the link against the TypeScript one over a WebSocket (needs `bun install` at the root).
+# Host tests for the C++ core, link and JS session: plain, ASan + UBSan, TSan, then the symbol checks
+# and a compile check of the DebugSession bindings. Each pass also runs the link against the TypeScript
+# one over a WebSocket (needs `bun install` at the root).
 set -euo pipefail
 
 package="$(cd "$(dirname "$0")/.." && pwd)"
@@ -15,6 +16,8 @@ includes=(-I"$package/cpp" -I"$tests")
 cflags=(-std=c99 -Wall -Wextra -Werror "${includes[@]}")
 cxxflags=(-std=c++20 -Wall -Wextra -Werror "${includes[@]}" -DND_LINK_FIXTURES="\"$fixtures\"")
 link=(-pthread)
+# The JS session without its JSI half (HybridDebugSession.cpp), which needs Nitro's headers.
+session=("$package"/cpp/session/BlobSinkWiring.cpp "$package"/cpp/session/JsSession.cpp)
 # Linux exports an executable's symbols to dlsym only on request.
 if [[ "$(uname)" == Linux ]]; then link+=(-rdynamic -ldl); fi
 
@@ -33,7 +36,8 @@ run() {
   echo "== $name"
   local pids=()
   local source
-  for source in "$package"/cpp/core/*.cpp "$package"/cpp/link/*.cpp "$tests"/*.cpp "$tests"/link/*.cpp; do
+  for source in "$package"/cpp/core/*.cpp "$package"/cpp/link/*.cpp "${session[@]}" \
+    "$tests"/*.cpp "$tests"/session/*.cpp "$tests"/link/*.cpp; do
     "$CXX" "${cxxflags[@]}" -g -O1 -DNITRO_DEBUGGER_ENABLED=1 "$@" -c "$source" -o "$out/$(basename "$source" .cpp).o" &
     pids+=($!)
   done
@@ -79,7 +83,7 @@ echo "yyjson symbols are prefixed"
 
 echo "== Release: nothing is compiled without DEBUG"
 mkdir -p "$build/release" "$build/debug"
-for source in "$package"/cpp/core/*.cpp "$package"/cpp/link/*.cpp; do
+for source in "$package"/cpp/core/*.cpp "$package"/cpp/link/*.cpp "${session[@]}"; do
   name="$(basename "$source" .cpp)"
   "$CXX" "${cxxflags[@]}" -O1 -DNDEBUG -c "$source" -o "$build/release/$name.o"
 done
@@ -98,5 +102,29 @@ echo "DEBUG enables the core"
 "$CXX" "${cxxflags[@]}" -DDEBUG=0 -c "$package/cpp/core/CApi.cpp" -o "$build/debug/CApi.o"
 [[ -z "$(defined "$build/debug/CApi.o")" ]] || { echo "DEBUG=0 enables the core"; exit 1; }
 echo "DEBUG=0 does not"
+
+echo "== DebugSession bindings (compiled against Nitro and JSI, not run)"
+# Resolved from this package, so the pinned versions are the ones checked.
+nitro="$(cd "$package" && bun -e 'console.log(require.resolve("nitro-core/package.json"))')"
+nitro="$(dirname "$nitro")/native/cpp/include"
+jsi="$(ls -d "$package"/../../node_modules/.bun/nitro-hermes@*/node_modules/nitro-hermes/hermes/API/jsi | head -n 1)"
+generated="$package/nitrogen/generated"
+[[ -d "$generated" ]] || { echo "no generated bindings: run \`bunx nitro-ui prepare\` in apps/example"; exit 1; }
+bindings=(-I"$generated/shared/c++/include" -isystem "$nitro" -isystem "$jsi")
+mkdir -p "$build/glue"
+for mode in -DDEBUG -DNDEBUG; do
+  for source in "$package/cpp/session/HybridDebugSession.cpp" "$generated"/shared/c++/HybridDebugSessionSpec.cpp \
+    "$generated"/apple/c++/HybridDebugSessionSpecClass.cpp "$generated"/android/c++/HybridDebugSessionSpecClass.cpp; do
+    "$CXX" "${cxxflags[@]}" "${bindings[@]}" "$mode" -fsyntax-only "$source"
+  done
+  echo "compiles with $mode"
+done
+"$CXX" "${cxxflags[@]}" "${bindings[@]}" -DNDEBUG -O1 -c "$package/cpp/session/HybridDebugSession.cpp" -o "$build/glue/release.o"
+# The module's own namespace also ends in `nitrodebugger`; only the core's must be gone.
+if nm -u "$build/glue/release.o" | c++filt | sed 's/margelo::nitro::app::nitrodebugger::/module::/g' | grep 'nitrodebugger::'; then
+  echo "the Release HybridDebugSession refers to the core"
+  exit 1
+fi
+echo "the Release HybridDebugSession refers to nothing in the core"
 
 echo "All checks passed."

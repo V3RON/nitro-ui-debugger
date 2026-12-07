@@ -4,7 +4,7 @@ Last update: 2026-12-07. **Orchestration running.** Repo: https://github.com/V3R
 
 ## Next step
 
-Wave 2: T1, T2, T3 merged (wire + ABI frozen). T4 ‖ T7 implementing; T8 in review round 1. At the T4/T7 merges, wire T7's `BlobSink` to T4's blob helper. Then wave 3: T5 → T6 (devices, one at a time).
+Wave 2: T1, T2, T3 merged (wire + ABI frozen). T7, T8 merged; T4 fix round 1 (includes the T7 wiring). Wiring T7↔T4 happens at the T4 merge. At the T4/T7 merges, wire T7's `BlobSink` to T4's blob helper. Then wave 3: T5 → T6 (devices, one at a time).
 
 ## Tasks
 
@@ -14,11 +14,11 @@ Wave 2: T1, T2, T3 merged (wire + ABI frozen). T4 ‖ T7 implementing; T8 in rev
 | T1 | done | main | `wave1-T1-r0`; reviewer `rev-T1-r1` | 1 | PASS (reviews/T1-r1.md); orchestrator fixed 2 minors (bd90e8a: ping re-ask, onPong/heartbeat); D-7; merged |
 | T2 | done | main | `wave1-T2-r0`; reviewer `rev-T2-r1` | 1 | PASS (reviews/T2-r1.md); orchestrator fixed 3 minors + 2 nits (5563dc8); merged |
 | T3 | done | main | `wave1-T3-r0`, fixer `wave1-T3-r1fix`; reviewers `rev-T3-r1`, `rev-T3-r2` | 2 | PASS r2 (reviews/T3-r2.md); orchestrator fixed listener guard; D-10; merged. **C ABI, wire format and `protocol: 1` frozen** (additive changes only) |
-| T4 | implementing | task/T4-link-cpp | `wave2-T4-r0` | 0 | brief: briefs/T4.md |
+| T4 | fixing (round 1) | task/T4-fix1 (from task/T4-link-cpp) | `wave2-T4-r0`; reviewer `rev-T4-r1`; fixer `wave2-T4-r1fix` | 1 | CHANGES_REQUIRED (reviews/T4-r1.md): blobs exhaust 64 slots (stop() after end()); round also merges main and wires T7 sendBlob |
 | T5 | blocked (T3, T4, T7) | | | | |
 | T6 | blocked (T3, T4, T7) | | | | |
-| T7 | implementing | task/T7-js | `wave2-T7-r0` | 0 | brief: briefs/T7.md |
-| T8 | in review | task/T8-plugin | `wave2-T8-r0`; reviewer `rev-T8-r1` | 1 | report in (432269c); 50 tests; real dev-server smoke run OK; open: simulatorUdid/avdName not in DeviceInfo |
+| T7 | done | main | `wave2-T7-r0`, fixer `wave2-T7-r1fix`; reviewers `rev-T7-r1`, `rev-T7-r2` | 2 | PASS r2 (reviews/T7-r2.md); merged. `sendBlob` throws until wired to T4 (BlobSinkWiring.cpp, 3 steps); at wiring also: guard empty `abort` in `~ReplyChannels`, use `Request::connection` in the reconnect test, size check before opening channels (r2 nits). Old NitroDebugger placeholder → T5 |
+| T8 | done | main | `wave2-T8-r0`, fixer `wave2-T8-r1fix`; reviewers `rev-T8-r1`, `rev-T8-r2` | 2 | PASS r2 (reviews/T8-r2.md); orchestrator fixed late disable on a moved key; merged |
 | T9 | blocked (T5–T8) | | | | |
 | T10 | blocked (T9) | | | | |
 | T11 | blocked (T8 / T10) | | | | |
@@ -38,6 +38,7 @@ Wave 2: T1, T2, T3 merged (wire + ABI frozen). T4 ‖ T7 implementing; T8 in rev
 - **Third-party modules bind optionally** through `dlsym` and the C ABI (SPEC §8).
 - **Domains in v1 (user, 2026-12-07):** define only the foundation domains: `Device`, `Target`, `Hub`, plus `Log` and `Screenshot` for T9's end-to-end proof. Nothing else (no `Network`, `ViewTree` or extra built-ins); those names stay reserved only. T2's `Log.entry` / `Screenshot.capture` shapes accepted.
 - **JS `sendBlob` (user, 2026-12-07, D-9):** only inside a JS handler; returns the channel index for the reply.
+- **Device labels for tools (user, 2026-12-07, D-11):** `DeviceInfo` adds `model`, `osVersion`, `simulatorUdid?`, `avdName?`.
 - **Models:** implementer Sonnet 5.5 at effort high; reviewer Opus 5.5 at effort high.
 
 ## Open questions for the user

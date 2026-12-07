@@ -97,6 +97,13 @@ export type DeviceInfo = {
   platform: Platform
   appId: string
   connected: boolean
+  /** Labels from `hello` (§4.3); not part of the key. */
+  model: string
+  osVersion: string
+  /** Simulators only: matches `simctl` (§4.3). */
+  simulatorUdid?: string
+  /** Android emulators only (§4.3). */
+  avdName?: string
   domains: DomainInfo[]
   targets: TargetInfo[]
 }

@@ -31,3 +31,9 @@ Wire change approved by the user before the T3 freeze. Every domain registered a
 
 ## D-10 (T3): announcement ordering rules
 Accepted in review T3-r2; they clarify D-8 without changing any message. (1) A dying runtime's `domainRemoved` messages go out at once, before a running handler finishes and before `Target.destroyed`; a newer runtime's `Target.created`/`domainAdded` can come in between, so the hub keys domains by name. (2) A socket opened while a runtime ends never hears of it; `Target.created`/`destroyed` pair up per socket. (3) A malformed domain name in a request gets `MethodNotFound`. SPEC Appendix C.1. The hub (T8) must tolerate (1).
+
+## D-11 (user decision for the labels, 2026-12-07): device labels for tools; hub hardening (T8 review r1)
+- `DeviceInfo` (`Hub.listDevices`, `Hub.deviceAdded`) gains `model`, `osVersion`, and optional `simulatorUdid` / `avdName` from `hello`, so tools can match a device to its simulator or emulator (§4.3). Approved by the user; additive.
+- The hub forwards a message's original text and rewrites only the envelope fields (`id`, `device`, `target`, `channels`); it never re-serializes payloads (§7.4).
+- `/device`, like `/tool`, refuses a present `Origin` that isn't localhost. Native devices send none. Not a wire change for real devices.
+- Bonjour service type for the hub: `_nitroui-debug._tcp`. iOS (T5) uses the same type, including in `NSBonjourServices` if needed.

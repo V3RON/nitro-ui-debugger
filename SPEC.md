@@ -368,7 +368,7 @@ The spike hub covered the device side of this [S-3, S-11]; tool sockets and rout
 
 - A tool connects to `/tool`. It may introduce itself with `Hub.hello { name }`, which is used in logs.
 - **Discovering devices:**
-  - `Hub.listDevices` returns `{ deviceKey, name, platform, appId, connected, domains, targets }[]`.
+  - `Hub.listDevices` returns `{ deviceKey, name, platform, appId, connected, model, osVersion, simulatorUdid?, avdName?, domains, targets }[]` (labels from `hello`, §4.3; D-11).
   - The hub pushes `Hub.deviceAdded`, `Hub.deviceRemoved` and every device's `Target.*` to every tool, with `device` set.
 - **Requests to a device** must carry `device`; without it the hub answers `InvalidParams`.
 - **Request ids.** The hub rewrites the request `id` to its own counter on that device's link and maps the response back to the tool's `id`. Several tools can therefore all send `id: 1` to one device. Responses from the device are matched only through this map.
@@ -603,3 +603,4 @@ Code and how to rerun: [`spikes/link/README.md`](spikes/link/README.md). Raw out
 - **C ABI contract details (T3):** `reply`'s error text may start with `<Code>: ` to pick the error code (otherwise `Internal`); `on_result`'s `error_message` is always `<Code>: <text>`. A `call` to a domain on this device needs no connection; any other `call` while disconnected fails at once (§8.1 "Delivery"). C ABI domains are version 1. The core answers `<Domain>.enable`/`disable` itself; handlers never see them.
 - **JS `sendBlob` (D-9, user decision):** only inside a JS domain handler; returns the channel index for the reply; throws elsewhere (§6.4).
 - **Announcement ordering (T3, D-10):** when a runtime ends, its `Device.domainRemoved` messages go out at once, before a running handler finishes and before `Target.destroyed`; a newer runtime's `Target.created` and `Device.domainAdded` may arrive in between, so the hub keys domains by name and must not assume adjacency. A socket opened while a runtime is ending hears nothing of that runtime: every socket that saw a runtime's `Target.created` also sees its `Target.destroyed`, and no other socket does. A request whose domain name is malformed gets `MethodNotFound`.
+- **Hub forwarding (T8, D-11):** the hub forwards a message's original text and rewrites only `id`, `device`, `target` and `channels`. When a message repeats a top-level member, the hub validates and routes on the last copy and forwards only that copy. When a device's `#2` key moves back to its base key, tools get `Hub.deviceRemoved` then `Hub.deviceAdded`; a later `disable` sent to the old key still reaches the moved subscription.
