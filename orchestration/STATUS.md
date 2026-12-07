@@ -4,7 +4,7 @@ Last update: 2026-12-07. **Orchestration running.** Repo: https://github.com/V3R
 
 ## Next step
 
-T1, T2 merged. T3 in review round 2; T8 in review round 1. When T3 passes and merges (wire + ABI freeze): delegate T4 ‖ T7 (briefs ready: briefs/T4.md, briefs/T7.md). At the T4/T7 merges, wire T7's `BlobSink` to T4's blob helper.
+Wave 2: T1, T2, T3 merged (wire + ABI frozen). T4 ‖ T7 implementing; T8 in review round 1. At the T4/T7 merges, wire T7's `BlobSink` to T4's blob helper. Then wave 3: T5 → T6 (devices, one at a time).
 
 ## Tasks
 
@@ -13,11 +13,11 @@ T1, T2 merged. T3 in review round 2; T8 in review round 1. When T3 passes and me
 | T0 | done | main | orchestrator | n/a | bun install + nitro-ui prepare OK; deviations D-1…D-5 |
 | T1 | done | main | `wave1-T1-r0`; reviewer `rev-T1-r1` | 1 | PASS (reviews/T1-r1.md); orchestrator fixed 2 minors (bd90e8a: ping re-ask, onPong/heartbeat); D-7; merged |
 | T2 | done | main | `wave1-T2-r0`; reviewer `rev-T2-r1` | 1 | PASS (reviews/T2-r1.md); orchestrator fixed 3 minors + 2 nits (5563dc8); merged |
-| T3 | fixing (round 1) | task/T3-fix1 (from task/T3-core) | `wave1-T3-r0`; reviewer `rev-T3-r1`; fixer `wave1-T3-r1fix` | 1 | brief: briefs/T3-fix1.md (D-8 + review majors/minors) |
-| T4 | blocked (T1, T3) | | | | |
+| T3 | done | main | `wave1-T3-r0`, fixer `wave1-T3-r1fix`; reviewers `rev-T3-r1`, `rev-T3-r2` | 2 | PASS r2 (reviews/T3-r2.md); orchestrator fixed listener guard; D-10; merged. **C ABI, wire format and `protocol: 1` frozen** (additive changes only) |
+| T4 | implementing | task/T4-link-cpp | `wave2-T4-r0` | 0 | brief: briefs/T4.md |
 | T5 | blocked (T3, T4, T7) | | | | |
 | T6 | blocked (T3, T4, T7) | | | | |
-| T7 | blocked (T3) | | | | |
+| T7 | implementing | task/T7-js | `wave2-T7-r0` | 0 | brief: briefs/T7.md |
 | T8 | in review | task/T8-plugin | `wave2-T8-r0`; reviewer `rev-T8-r1` | 1 | report in (432269c); 50 tests; real dev-server smoke run OK; open: simulatorUdid/avdName not in DeviceInfo |
 | T9 | blocked (T5–T8) | | | | |
 | T10 | blocked (T9) | | | | |

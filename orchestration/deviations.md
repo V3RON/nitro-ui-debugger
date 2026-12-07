@@ -28,3 +28,6 @@ Wire change approved by the user before the T3 freeze. Every domain registered a
 
 ## D-9 (user decision, 2026-12-07): JS `sendBlob` belongs to a reply
 `sendBlob(ArrayBuffer): number` is valid only while a JS domain handler runs. Native code copies the bytes, opens a channel for that handler's response, and returns its index; the handler writes `{ "channel": <index> }` in its JSON and the core lists the channel in the response's `channels[]`. Outside a handler it throws. This replaces the spike's fire-and-forget binary frame, which doesn't fit the link (§5.5: devices open channels only in reply to a tool's request). SPEC §6.4 and Appendix C.1.
+
+## D-10 (T3): announcement ordering rules
+Accepted in review T3-r2; they clarify D-8 without changing any message. (1) A dying runtime's `domainRemoved` messages go out at once, before a running handler finishes and before `Target.destroyed`; a newer runtime's `Target.created`/`domainAdded` can come in between, so the hub keys domains by name. (2) A socket opened while a runtime ends never hears of it; `Target.created`/`destroyed` pair up per socket. (3) A malformed domain name in a request gets `MethodNotFound`. SPEC Appendix C.1. The hub (T8) must tolerate (1).
