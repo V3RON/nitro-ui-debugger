@@ -36,9 +36,10 @@ Wave 1 running: T1 ‖ T2 ‖ T3 implementers delegated (Sonnet 5.5, effort high
 - **Device identity matches React Native** (SPEC §4). Parallel copies of one AVD sharing a key is an accepted limitation; the hub keeps both as `#2` rather than flapping.
 - **Device receiving is native-first;** JS gets a subset (SPEC §6.4).
 - **Third-party modules bind optionally** through `dlsym` and the C ABI (SPEC §8).
+- **Domains in v1 (user, 2026-12-07):** define only the foundation domains: `Device`, `Target`, `Hub`, plus `Log` and `Screenshot` for T9's end-to-end proof. Nothing else (no `Network`, `ViewTree` or extra built-ins); those names stay reserved only. T2's `Log.entry` / `Screenshot.capture` shapes accepted.
 - **Models:** implementer Sonnet 5.5 at effort high; reviewer Opus 5.5 at effort high.
 
 ## Open questions for the user
 
 1. **JS domains on the wire (must settle before T3 merges, when the wire format freezes).** §5.3 says `Target.created` lists the JS domains, but §6.3 has the agent register them after the session (and `Target.created`) exists, and `Device.domainAdded` covers native domains only. Recommendation: send `Device.domainAdded { name, version, target: "js", generation }` for JS domains (additive; native ones omit `target`), and keep `domains` on `Target.created` as whatever is registered at that moment (usually empty). Raised by T2.
-2. **Tool-visible shapes from T2's SPEC-GAPs (needed before T9):** `Log.entry { level, message, timestamp }` with levels debug/log/info/warn/error; `Screenshot.capture` → `{ image: { channel }, format: 'png', width, height }`. Recommendation: accept as is.
+2. ~~Log/Screenshot shapes~~: resolved, see Decisions.
