@@ -58,6 +58,7 @@ private:
   struct Connection {
     std::shared_ptr<Transport> raw;
     std::shared_ptr<wire::Link> link;
+    bool reportedNoPing = false;
   };
 
   DeviceLink(RoutingThread& thread, Options options);
@@ -69,6 +70,8 @@ private:
   void scheduleLocked();
   /** Writes what may go and runs the callbacks. Routing thread. */
   void flush();
+  /** Logs, once per connection, that its socket cannot ping. Routing thread. */
+  void reportNoPing(const std::shared_ptr<Transport>& raw);
   /** Keeps one wake-up posted for the earliest accept or stall timer. */
   void armLocked();
   void tick(wire::Time at);

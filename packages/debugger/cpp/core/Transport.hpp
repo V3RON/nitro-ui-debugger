@@ -4,6 +4,7 @@
 
 #include "Channel.hpp"
 
+#include <atomic>
 #include <cstdint>
 #include <memory>
 #include <optional>
@@ -40,13 +41,19 @@ public:
    */
   // SPEC-GAP: §5.4 does not say what a socket that refuses a ping does. The TypeScript adapter
   // retries on `drain`; this link has no such signal, so the transport queues the ping itself.
-  virtual void sendPing(const std::string& /*payload*/) {}
+  // The default only records that there is no ping, which the link logs as an error.
+  virtual void sendPing(const std::string& /*payload*/) { _lacksPing = true; }
+  /** True once the default `sendPing` ran: this socket cannot be acknowledged. */
+  bool lacksPing() const { return _lacksPing; }
   /**
    * False where the platform cannot put a payload on a ping and can only say
    * that a ping it sent was answered (`URLSessionWebSocketTask`). Then report
    * only those answers, one per ping, with no payload.
    */
   virtual bool pingCarriesPayload() const { return true; }
+
+private:
+  std::atomic<bool> _lacksPing{false};
 };
 
 /**

@@ -131,6 +131,17 @@ void Link::streamDone(Stream& stream) {
   drainWaiters();
 }
 
+bool Link::awaitsNames() const {
+  return std::any_of(_channels.begin(), _channels.end(), [](const auto& entry) { return entry.second->unnamed(); });
+}
+
+void Link::named(const std::vector<std::string>& ids) {
+  if (ids.empty()) return;
+  for (const auto& stream : streams()) {
+    if (stream->unnamed() && std::find(ids.begin(), ids.end(), stream->id) != ids.end()) stream->named();
+  }
+}
+
 void Link::close() {
   if (_closed) return;
   _closed = true;

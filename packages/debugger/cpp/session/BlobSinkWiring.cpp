@@ -4,15 +4,14 @@
 
 #include "BlobSink.hpp"
 
+#include "core/Channel.hpp"
+#include "core/Core.hpp"
+
 namespace nitrodebugger {
 
-// WIRING(T4): the only place that connects JS `sendBlob` to the link. Once the
-// core has `openChannel(const Request&)`, include "core/Channel.hpp" and
-// "core/Core.hpp", name the parameter `core` and return
-// `std::make_shared<ChannelBlobSink<Core>>(core)`. Until then there are no
-// channels and `sendBlob` throws.
-std::shared_ptr<BlobSink> makeBlobSink(Core& /* core */) {
-  return nullptr;
+// The only place that connects JS `sendBlob` to the link. A core without a link opens no channel.
+std::shared_ptr<BlobSink> makeBlobSink(Core& core) {
+  return std::make_shared<ChannelBlobSink<Core>>(core);
 }
 
 } // namespace nitrodebugger

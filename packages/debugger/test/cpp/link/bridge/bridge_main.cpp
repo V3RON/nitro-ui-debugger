@@ -1,11 +1,12 @@
-// The device side of the host bridge test (test/link-fixtures/bridge.test.ts): the real core and
-// link, on a minimal WebSocket client, serving the `Bridge` domain.
+// The device side of the host bridge test (test/link-fixtures/bridge.test.ts): the real core, link
+// and JS session, on a minimal WebSocket client, serving the `Bridge` and `BridgeJs` domains.
 //
 //   bridge <port> [--local-buffer-acks]
 //
 // `--local-buffer-acks` is a broken platform on purpose: it reports a ping answered as soon as the
 // bytes before it left for the socket, which is what counting only the local buffer would say.
 #include "link/DeviceLink.hpp"
+#include "session/JsSession.hpp"
 
 #include <arpa/inet.h>
 #include <netinet/in.h>
@@ -14,6 +15,7 @@
 #include <unistd.h>
 
 #include <atomic>
+#include <chrono>
 #include <condition_variable>
 #include <csignal>
 #include <cstdio>
@@ -152,6 +154,43 @@ int dial(uint16_t port) {
   return fd;
 }
 
+/** A thread of its own, standing for the JS thread and for handlers that answer later. */
+class Worker {
+public:
+  Worker() : _thread([this] { run(); }) {}
+  ~Worker() {
+    post({});
+    _thread.join();
+  }
+
+  bool post(std::function<void()> task) {
+    std::lock_guard lock(_mutex);
+    _tasks.push_back(std::move(task));
+    _wake.notify_one();
+    return true;
+  }
+
+private:
+  void run() {
+    while (true) {
+      std::function<void()> task;
+      {
+        std::unique_lock lock(_mutex);
+        _wake.wait(lock, [this] { return !_tasks.empty(); });
+        task = std::move(_tasks.front());
+        _tasks.pop_front();
+      }
+      if (!task) return;
+      task();
+    }
+  }
+
+  std::mutex _mutex;
+  std::condition_variable _wake;
+  std::deque<std::function<void()>> _tasks;
+  std::thread _thread;
+};
+
 /** The byte at `offset` of the TypeScript tests' pattern (packages/link/src/link/testing.ts). */
 uint8_t patternByte(size_t offset) { return static_cast<uint8_t>(offset % 251); }
 
@@ -175,17 +214,37 @@ void readUpload(const std::shared_ptr<Upload>& upload) {
   });
 }
 
-void serve(Core& core) {
-  core.registerDomain("Bridge", 1, [&core](const Request& request, Responder respond) {
+/** The pattern of the size `{"size":N}` asks for. */
+std::vector<uint8_t> blobFor(const std::string& params) {
+  std::vector<uint8_t> bytes(std::strtoull(params.c_str() + params.find(':') + 1, nullptr, 10));
+  for (size_t i = 0; i < bytes.size(); i++) bytes[i] = patternByte(i);
+  return bytes;
+}
+
+/** Answers with a blob, `after` having sent it. */
+void download(Core& core, const Request& request, const Responder& respond, std::chrono::milliseconds after = {}) {
+  const auto id = core.sendBlob(request, blobFor(request.params));
+  if (!id) return respond(Result::failure(ErrorCode::Internal, "no channel"));
+  std::this_thread::sleep_for(after); // the routing thread sends what it has meanwhile
+  respond(Result::success(R"({"body":{"channel":0}})", {*id}));
+}
+
+void serveJs(JsSession& session, Worker& worker) {
+  session.registerDomain("BridgeJs", JsHandler{[&worker](std::function<void()> task) { return worker.post(std::move(task)); },
+                                               [&session](const std::string&, const std::string& params) {
+                                                 const auto bytes = blobFor(params);
+                                                 session.sendBlob(bytes.data(), bytes.size());
+                                                 return std::string(R"({"body":{"channel":0}})");
+                                               }});
+}
+
+void serve(Core& core, Worker& worker) {
+  core.registerDomain("Bridge", 1, [&core, &worker](const Request& request, Responder respond) {
     if (request.method == "Bridge.echo") return respond(Result::success(request.params));
-    if (request.method == "Bridge.download") {
-      // `{"size":N}`
-      const size_t size = std::strtoull(request.params.c_str() + request.params.find(':') + 1, nullptr, 10);
-      std::vector<uint8_t> bytes(size);
-      for (size_t i = 0; i < size; i++) bytes[i] = patternByte(i);
-      const auto id = core.sendBlob(request, std::move(bytes));
-      if (!id) return respond(Result::failure(ErrorCode::Internal, "no channel"));
-      return respond(Result::success(R"({"body":{"channel":0}})", {*id}));
+    if (request.method == "Bridge.download") return download(core, request, respond);
+    if (request.method == "Bridge.later") {
+      worker.post([&core, request, respond] { download(core, request, respond, std::chrono::milliseconds(50)); });
+      return;
     }
     if (request.method == "Bridge.upload" && !request.channels.empty()) {
       auto upload = std::make_shared<Upload>();
@@ -214,7 +273,10 @@ int main(int argc, char** argv) {
     identity.stableId = "host";
     core.setIdentity(identity);
     installDeviceLink(core);
-    serve(core);
+    Worker worker;
+    serve(core, worker);
+    JsSession session(core, makeBlobSink(core));
+    serveJs(session, worker);
     auto socket = std::make_shared<Socket>(fd, core, localBufferAcks);
     const uint64_t connection = core.transportOpened(socket, "ws://127.0.0.1/device");
     socket->start(connection);

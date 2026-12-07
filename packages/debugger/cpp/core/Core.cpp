@@ -723,6 +723,7 @@ std::optional<std::string> Core::sendBlob(const Request& request, std::vector<ui
   if (!channel) return std::nullopt;
   channel->write(std::move(bytes));
   channel->end();
+  channel->stop();
   return channel->id();
 }
 

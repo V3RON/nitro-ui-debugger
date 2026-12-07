@@ -81,7 +81,8 @@ public:
   /** A channel the request named in `channels[]`, once; null if it is gone. Accept it within 30 s. */
   std::shared_ptr<Channel> acceptChannel(const Request& request, const std::string& id);
   /**
-   * Sends `bytes` on a new channel and ends it. Returns the id for the reply's
+   * Sends `bytes` on a new channel and ends it, and stops the other direction,
+   * so the slot frees without the reader doing anything. Returns the id for the reply's
    * `channels[]`, or nothing where `openChannel` returns null. The bytes are the
    * link's from here: they go out as the hub reads, even if the caller or its JS
    * runtime is gone.

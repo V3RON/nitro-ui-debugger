@@ -44,9 +44,9 @@ run() {
   "$CC" "${cflags[@]}" -g -O1 "$@" -c "$tests/third_party.c" -o "$out/third_party.o"
   local pid
   for pid in "${pids[@]}"; do wait "$pid"; done
-  # The bridge is a program of its own: the same core and link, with its own main.
+  # The bridge is a program of its own: the same core, link and JS session, with its own main.
   local objects=()
-  for source in "$package"/cpp/core/*.cpp "$package"/cpp/link/*.cpp; do
+  for source in "$package"/cpp/core/*.cpp "$package"/cpp/link/*.cpp "${session[@]}"; do
     objects+=("$out/$(basename "$source" .cpp).o")
   done
   "$CXX" "${cxxflags[@]}" -g -O1 -DNITRO_DEBUGGER_ENABLED=1 "$@" "$tests/link/bridge/bridge_main.cpp" \

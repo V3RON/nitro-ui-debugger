@@ -26,6 +26,12 @@ public:
     bool dialing = true;
     /** False where a pong only says "your ping arrived" (iOS). */
     bool pingCarriesPayload = true;
+    /**
+     * Holds the STOP of a channel we opened until `named`. A peer answers STOP with END, and a channel
+     * both sides ended is forgotten, accepted or not: a STOP ahead of the message that names the
+     * channel could leave the peer with nothing to accept.
+     */
+    bool holdStopUntilNamed = false;
   };
   using Opened = std::function<void(std::shared_ptr<Stream>)>;
 
@@ -48,6 +54,12 @@ public:
   void open(Opened opened);
   /** The peer's channel of this id, once. Null if there is none to accept. */
   std::shared_ptr<Stream> accept(const std::string& id);
+
+  bool holdsStops() const { return _holdStops; }
+  /** True while a channel of ours waits to be named, so outgoing messages need looking at. */
+  bool awaitsNames() const;
+  /** The message just queued lists these in `channels[]`. */
+  void named(const std::vector<std::string>& ids);
 
   /** The connection is gone: every channel fails with `Closed`. */
   void close();
@@ -72,7 +84,7 @@ public:
 private:
   Link(Env& env, Options options)
       : _env(env), _scheduler(options.pingCarriesPayload), _ownParity(options.dialing ? 1 : 0),
-        _nextOwn(options.dialing ? 1 : 2) {}
+        _nextOwn(options.dialing ? 1 : 2), _holdStops(options.holdStopUntilNamed) {}
 
   std::vector<std::shared_ptr<Stream>> streams() const;
   std::shared_ptr<Stream> openStream();
@@ -88,6 +100,7 @@ private:
   std::map<std::string, std::shared_ptr<Stream>> _unaccepted;
   std::deque<Opened> _waiters;
   uint64_t _nextOwn;
+  const bool _holdStops;
   uint64_t _highestPeer = 0;
   size_t _ownOpen = 0;
   size_t _peerOpen = 0;

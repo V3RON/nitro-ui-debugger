@@ -24,7 +24,12 @@ beforeAll(async () => {
   buildDir = mkdtempSync(join(tmpdir(), "nd-bridge-"));
   binary = join(buildDir, "bridge");
   const glob = new Bun.Glob("cpp/{core,link}/*.cpp");
-  const sources = [...glob.scanSync(packageDir), "test/cpp/link/bridge/bridge_main.cpp"];
+  const sources = [
+    ...glob.scanSync(packageDir),
+    "cpp/session/BlobSinkWiring.cpp",
+    "cpp/session/JsSession.cpp",
+    "test/cpp/link/bridge/bridge_main.cpp",
+  ];
   const build = Bun.spawn(
     [
       process.env.CXX ?? "clang++",
@@ -122,7 +127,6 @@ describe("C++ link ↔ TypeScript link over a WebSocket", () => {
     const { message, channels } = await hub.request("Bridge.download", { size: total });
     expect(message.result).toEqual({ body: { channel: 0 } });
     const got = await drain(channels[0]!.readable);
-    await channels[0]!.writable.close();
 
     expect(got).toEqual({ hash: patternHash(total), length: total });
     expect(hub.logger.problems()).toEqual([]);
@@ -140,6 +144,37 @@ describe("C++ link ↔ TypeScript link over a WebSocket", () => {
 
     expect(message.result).toEqual({ length: total, intact: true });
     expect(await drain(channel.readable)).toMatchObject({ length: 0 });
+    expect(hub.logger.problems()).toEqual([]);
+  }, 60_000);
+});
+
+// A blob is read by draining it; nobody closes the other direction. The device has 64 channel slots,
+// so blobs past that arrive only if each one frees its slot (§5.5).
+describe("blobs on one connection", () => {
+  /** Asks for `count` blobs of `size` bytes, one after the other, and drains each. */
+  async function blobs(hub: Device, method: string, count: number, size: number) {
+    for (let i = 0; i < count; i++) {
+      const { message, channels } = await hub.request(method, { size });
+      expect(message.error).toBeUndefined();
+      expect(await drain(channels[0]!.readable)).toEqual({ hash: patternHash(size), length: size });
+    }
+  }
+
+  it("100 from a native domain all arrive", async () => {
+    const hub = await device();
+    await blobs(hub, "Bridge.download", 100, 3000);
+    expect(hub.logger.problems()).toEqual([]);
+  }, 60_000);
+
+  it("100 from JS sendBlob all arrive", async () => {
+    const hub = await device();
+    await blobs(hub, "BridgeJs.blob", 100, 3000);
+    expect(hub.logger.problems()).toEqual([]);
+  }, 60_000);
+
+  it("a reply made after its blob has gone out still finds it", async () => {
+    const hub = await device();
+    for (const size of [0, 100, MiB]) await blobs(hub, "Bridge.later", 3, size);
     expect(hub.logger.problems()).toEqual([]);
   }, 60_000);
 });
@@ -173,7 +208,6 @@ describe("JSON ahead of bulk data on a slow network (5 MB/s)", () => {
       await Bun.sleep(10);
     }
     expect(await transfer).toEqual({ hash: patternHash(total), length: total });
-    await channels[0]!.writable.close();
     times.sort((a, b) => a - b);
     const worst = Math.max(...between);
     console.log(

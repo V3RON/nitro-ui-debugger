@@ -2,6 +2,8 @@
 // the threads. The hub's side is a wire::Link in gateway mode.
 #include "link_support.hpp"
 
+#include "session/JsSession.hpp"
+
 #include <future>
 
 using namespace test;
@@ -234,12 +236,14 @@ TEST(a_native_domain_replies_with_a_channel) {
   h.receive(R"({"id":7,"method":"AcmeHeap.snapshot"})");
   hub.exchange();
 
-  // OPEN, then the JSON that names the channel, then DATA up to the window and no further.
-  CHECK(hub.log.size() > 2);
+  // OPEN, then the JSON that names the channel, then STOP (a blob is never read back), then DATA up
+  // to the window and no further.
+  CHECK(hub.log.size() > 3);
   CHECK_EQ(describeFrame(hub.log[0].bytes), std::string("bin 01000000016431")); // OPEN 1 "d1"
   CHECK_EQ(hub.log[1].text, std::string(R"({"id":7,"result":{"snapshot":{"channel":0}},"channels":["d1"]})"));
-  CHECK_EQ(hub.log.size(), 2u + 64u);
-  for (size_t i = 2; i < hub.log.size(); i++) CHECK_EQ(int(hub.log[i].bytes[0]), 2);
+  CHECK_EQ(describeFrame(hub.log[2].bytes), std::string("bin 0400000001")); // STOP 1
+  CHECK_EQ(hub.log.size(), 3u + 64u);
+  for (size_t i = 3; i < hub.log.size(); i++) CHECK_EQ(int(hub.log[i].bytes[0]), 2);
   CHECK_EQ(hub.dataBytes(), 4 * MiB);
 
   // Reading gives credit, and the rest follows, then END.
@@ -252,6 +256,147 @@ TEST(a_native_domain_replies_with_a_channel) {
   CHECK(hub.downloads["d1"]->bytes == blob);
   CHECK_EQ(h.link->unsentBytes(h.connection), 0u);
   CHECK(hub.pure.warnings.empty());
+}
+
+// A handler on another thread: the routing thread writes what it has before the reply is made. The
+// hub must still find the channel when the reply names it.
+TEST(a_blob_whose_reply_comes_later_is_still_there_to_accept) {
+  LinkHarness h;
+  Held held;
+  held.serve(h.core, "AcmeLate");
+  h.connect();
+  Hub hub(h);
+  for (const size_t size : {size_t{0}, size_t{100}, size_t{1 * MiB}}) {
+    h.receive(R"({"id":1,"method":"AcmeLate.a"})");
+    const auto [request, respond] = held.take();
+    const auto blob = pattern(size, 3);
+    const auto id = h.core.sendBlob(request, blob);
+    CHECK(id.has_value());
+    hub.exchange(); // OPEN, the data and END are all gone before the reply
+    respond(Result::success("{}", {*id}));
+    hub.exchange();
+    CHECK(hub.downloads[*id]->done);
+    CHECK(!hub.downloads[*id]->error);
+    CHECK(hub.downloads[*id]->bytes == blob);
+  }
+  CHECK(hub.pure.warnings.empty());
+}
+
+// The hub accepts each blob and neither reads nor ends it: the slot must free anyway (§5.5).
+TEST(blob_slots_free_without_the_reader_ending_its_direction) {
+  LinkHarness h;
+  CHECK(h.core.registerDomain("AcmeShot", 1, [&](const Request& request, Responder respond) {
+    const auto id = h.core.sendBlob(request, pattern(100, 4));
+    if (!id) return respond(Result::failure(ErrorCode::Internal, "no channel"));
+    respond(Result::success("{}", {*id}));
+  }));
+  h.connect();
+  Hub hub(h);
+  hub.reading = false;
+  for (int i = 1; i <= 150; i++) {
+    h.receive("{\"id\":" + std::to_string(i) + ",\"method\":\"AcmeShot.a\"}");
+    hub.exchange();
+  }
+  CHECK_EQ(hub.replies.size(), 1u + 150u - 1u); // the greeting was taken by `connect`
+  CHECK_EQ(hub.downloads.size(), 150u);
+  CHECK_EQ(hub.pure.link->openChannels(), 0u);
+  CHECK(hub.pure.warnings.empty());
+}
+
+TEST(a_stop_waits_for_the_message_that_names_its_channel) {
+  LinkHarness h;
+  Held held;
+  held.serve(h.core, "AcmeStop");
+  h.connect();
+  h.receive(R"({"id":1,"method":"AcmeStop.a"})");
+  const auto [request, respond] = held.take();
+  const auto first = h.core.openChannel(request);
+  const auto second = h.core.openChannel(request);
+  Said said;
+  first->read(said.read("read"));
+  first->stop();
+  const auto frames = [&] {
+    std::vector<std::string> out;
+    for (const auto& message : h.sent()) {
+      if (message.kind == Kind::Text) out.push_back("text");
+      if (message.kind == Kind::Binary) out.push_back(toHex(message.bytes.data(), 5));
+    }
+    return out;
+  };
+  CHECK_EQ(frames(), (std::vector<std::string>{"0100000001", "0100000003"})); // the two OPENs
+  CHECK_EQ(said.take(), std::vector<std::string>{"read end"});              // this side stopped at once
+  h.core.emit("AcmeStop", "progress", std::string("\"d1\""));               // names no channel
+  CHECK_EQ(frames(), std::vector<std::string>{"text"});
+  respond(Result::success("{}", {first->id(), second->id()}));
+  CHECK_EQ(frames(), (std::vector<std::string>{"text", "0400000001"}));
+  second->stop(); // already named
+  CHECK_EQ(frames(), std::vector<std::string>{"0400000003"});
+}
+
+TEST(js_send_blob_goes_out_on_the_link) {
+  LinkHarness h;
+  h.connect();
+  Hub hub(h);
+  hub.reading = false; // no end from the reader while the blobs go out, so only STOP frees their slots
+  std::deque<std::function<void()>> js;
+  std::mutex jsMutex;
+  JsSession session(h.core, makeBlobSink(h.core));
+  session.registerDomain("AcmeJs", JsHandler{[&](std::function<void()> task) {
+                                               std::lock_guard lock(jsMutex);
+                                               js.push_back(std::move(task));
+                                               return true;
+                                             },
+                                             [&](const std::string&, const std::string&) {
+                                               const auto blob = pattern(200'000, 8);
+                                               session.sendBlob(blob.data(), blob.size());
+                                               return std::string(R"({"body":{"channel":0}})");
+                                             }});
+  for (int i = 1; i <= 70; i++) {
+    h.receive("{\"id\":" + std::to_string(i) + ",\"method\":\"AcmeJs.blob\"}");
+    std::function<void()> task;
+    {
+      std::lock_guard lock(jsMutex);
+      CHECK_EQ(js.size(), 1u);
+      task = std::move(js.front());
+      js.pop_front();
+    }
+    task();
+    hub.exchange();
+  }
+  CHECK_EQ(hub.downloads.size(), 70u);
+  for (const auto& [id, download] : hub.downloads) readAll(download);
+  hub.exchange();
+  for (const auto& [id, download] : hub.downloads) {
+    CHECK(download->done && !download->error);
+    CHECK(download->bytes == pattern(200'000, 8));
+  }
+}
+
+TEST(a_socket_that_cannot_ping_is_logged_once_per_connection) {
+  LinkHarness h;
+  const auto reports = [&] {
+    std::lock_guard lock(h.logMutex);
+    return std::count_if(h.logs.begin(), h.logs.end(), [](const std::string& line) {
+      return contains(line, "does not implement sendPing") && contains(line, "bulk data will stop");
+    });
+  };
+  h.connect(); // a socket that pings
+  h.receive(R"({"id":1,"method":"Device.state"})");
+  CHECK_EQ(reports(), 0);
+
+  for (int socket = 1; socket <= 2; socket++) {
+    const auto silent = std::make_shared<FakeTransport>(); // keeps Transport's own sendPing
+    const uint64_t connection = h.core.transportOpened(silent, "ws://localhost:9230/device");
+    h.settle();
+    CHECK_EQ(reports(), socket); // with the greeting, the first thing to be acknowledged
+    // The link asks again for every pong it cannot place.
+    for (int i = 0; i < 3; i++) {
+      h.core.transportPong(connection, std::string("hb"));
+      h.core.transportText(connection, R"({"id":1,"method":"Device.state"})");
+    }
+    h.settle();
+    CHECK_EQ(reports(), socket);
+  }
 }
 
 TEST(a_handler_writes_with_backpressure) {
@@ -576,6 +721,18 @@ TEST(a_channel_can_outlive_the_core) {
   channel->stop();
   CHECK_EQ(channel->credit(), 0u);
   CHECK(said.take().empty()); // callbacks are dropped, not run
+
+  // Nor kept: the link would hold what they captured for as long as it lives.
+  auto captured = std::make_shared<int>(0);
+  const std::weak_ptr<int> held = captured;
+  for (int i = 0; i < 3; i++) {
+    channel->write(pattern(1, 0), [captured](std::optional<ChannelError>) {});
+    channel->whenCredit([captured](std::optional<ChannelError>) {});
+    channel->end([captured](std::optional<ChannelError>) {});
+    channel->read([captured](ChannelRead) {});
+  }
+  captured.reset();
+  CHECK(held.expired());
 }
 
 // ---- Threads ----

@@ -49,6 +49,11 @@ public:
 
   // ---- The link's and the scheduler's side ----
 
+  /** True until `named`, on our own channel of a link that holds STOPs for that. */
+  bool unnamed() const { return _unnamed; }
+  /** A message that names this channel is queued: a held STOP follows it. */
+  void named();
+
   void markAccepted();
   void openHanded();
   void resetHanded();
@@ -135,6 +140,8 @@ private:
   std::vector<uint8_t> _inTail;
   bool _inEnded = false;
   bool _stopSent = false;
+  bool _unnamed = false;
+  bool _stopHeld = false;
   bool _readClosed = false;
   std::deque<Channel::ReadDone> _reads;
 

@@ -65,6 +65,7 @@ struct FakeChannel {
   std::vector<uint8_t> bytes;
   int writes = 0;
   bool ended = false;
+  bool stopped = false;
   bool aborted = false;
   std::function<void()> onWrite;
 
@@ -75,9 +76,10 @@ struct FakeChannel {
     bytes = std::move(data);
   }
   void end() { ended = true; }
+  void stop() { stopped = ended; } // only after the end
   void abort() { aborted = true; }
 
-  bool sent() const { return writes == 1 && ended && !aborted; }
+  bool sent() const { return writes == 1 && ended && stopped && !aborted; }
   bool resetUnused() const { return writes == 0 && !ended && aborted; }
 };
 
@@ -424,8 +426,7 @@ TEST(send_blob_inside_a_handler_puts_copies_on_channels_of_the_reply) {
 
 TEST(a_reconnect_while_a_handler_runs_opens_no_channel_on_the_new_socket) {
   Fixture f;
-  // The params name the socket a request was sent on, which the link knows a request by (T4).
-  f.link.socketOpen = [&](const Request& asked) { return asked.params == std::to_string(f.h.connection); };
+  f.link.socketOpen = [&](const Request& asked) { return asked.connection == f.h.connection; };
   const uint8_t byte = 1;
   bool reconnect = true;
   f.serve("AppState", [&](const auto&, const auto&) {
@@ -437,15 +438,15 @@ TEST(a_reconnect_while_a_handler_runs_opens_no_channel_on_the_new_socket) {
     }
     return "{\"channel\":0}";
   });
-  const std::string old = std::to_string(f.h.connection);
-  f.h.receive(request(1, "AppState.get", old));
+  const uint64_t old = f.h.connection;
+  f.h.receive(request(1, "AppState.get"));
   f.js.run();
   CHECK_EQ(f.link.requests.size(), 1u);
-  CHECK_EQ(f.link.requests[0].params, old); // the old request, not whatever the socket is now
+  CHECK_EQ(f.link.requests[0].connection, old); // the old request, not whatever the socket is now
   CHECK(f.link.channels.empty());
   CHECK(f.h.sent().empty()); // its reply is dropped with its socket
 
-  CHECK_EQ(f.roundTrip(request(2, "AppState.get", std::to_string(f.h.connection))),
+  CHECK_EQ(f.roundTrip(request(2, "AppState.get")),
            "{\"id\":2,\"result\":{\"channel\":0},\"channels\":[\"blob-1\"]}");
 }
 
@@ -522,16 +523,42 @@ TEST(a_runtime_cannot_end_while_a_reply_with_channels_goes_out) {
   CHECK(f.link.channels[0]->sent());
 }
 
-TEST(a_reply_too_large_to_send_opens_no_channel_for_good) {
+TEST(a_reply_too_large_to_send_opens_no_channel) {
   Fixture f;
   const uint8_t byte = 1;
+  size_t length = kMaxMessageBytes;
   f.serve("AppState", [&](const auto&, const auto&) {
     f.session->sendBlob(&byte, 1);
-    return "\"" + std::string(kMaxMessageBytes, 'a') + "\"";
+    return "\"" + std::string(length, 'a') + "\"";
   });
   CHECK(contains(f.roundTrip(request(1, "AppState.get")), "larger than 1 MiB"));
-  CHECK_EQ(f.link.channels.size(), 1u);
-  CHECK(f.link.channels[0]->resetUnused());
+  CHECK(f.link.requests.empty()); // no OPEN went out, and no RESET after it
+  // Just under the limit still goes out.
+  length = kMaxMessageBytes - 100;
+  CHECK(contains(f.roundTrip(request(2, "AppState.get")), "\"channels\":[\"blob-1\"]"));
+}
+
+TEST(a_sink_whose_channels_cannot_be_aborted_does_not_end_the_process) {
+  struct NoAbort : BlobSink {
+    int opened = 0;
+    std::optional<BlobChannel> open(const Request&) override {
+      if (opened++ > 0) return std::nullopt;
+      return BlobChannel{"only", {}, {}};
+    }
+  };
+  Harness h;
+  FakeJsThread js;
+  h.connect();
+  JsSession session(h.core, std::make_shared<NoAbort>());
+  const uint8_t byte = 1;
+  session.registerDomain("AppState", js.handler([&](const auto&, const auto&) {
+    for (int i = 0; i < 2; i++) session.sendBlob(&byte, 1);
+    return "1";
+  }));
+  h.sent();
+  h.receive(request(1, "AppState.get"));
+  js.run();
+  CHECK_EQ(errorOf(h.only()), "Internal");
 }
 
 TEST(a_handler_that_fails_after_send_blob_opens_no_channel) {

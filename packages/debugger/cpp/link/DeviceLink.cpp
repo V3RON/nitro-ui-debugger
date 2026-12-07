@@ -4,6 +4,8 @@
 
 #include "DeviceLink.hpp"
 
+#include "../core/Json.hpp"
+
 #include <cstdio>
 #include <exception>
 #include <random>
@@ -87,6 +89,9 @@ private:
     const auto owner = _owner.lock();
     if (!owner) return;
     std::lock_guard lock(owner->_mutex);
+    // After `shutdown` nothing runs callbacks any more: refuse the call, so none piles up. Its
+    // arguments, callback included, are released by the caller, after the lock.
+    if (owner->_thread == nullptr) return;
     function();
     owner->scheduleLocked();
   }
@@ -118,17 +123,23 @@ wire::Link* DeviceLink::find(uint64_t connection) {
 }
 
 std::shared_ptr<Transport> DeviceLink::connected(uint64_t connection, std::shared_ptr<Transport> raw) {
-  const bool pingCarriesPayload = raw->pingCarriesPayload();
+  // SPEC-GAP: §5.4 does not order a STOP against the message that names its channel. Here it follows
+  // that message, so a send-only channel is never over before the peer could accept it.
+  const wire::Link::Options options{true, raw->pingCarriesPayload(), true};
   std::lock_guard lock(_mutex);
-  _connections[connection] =
-      Connection{raw, wire::Link::create(_env, wire::Link::Options{true, pingCarriesPayload})};
+  _connections[connection] = Connection{raw, wire::Link::create(_env, options)};
   return std::make_shared<Socket>(weak_from_this(), connection, std::move(raw));
 }
 
 void DeviceLink::sendText(uint64_t connection, std::string text) {
   std::lock_guard lock(_mutex);
   if (wire::Link* link = find(connection)) {
+    std::vector<std::string> named;
+    if (link->awaitsNames()) {
+      if (auto message = json::parseMessage(text)) named = std::move(message->channels);
+    }
     link->text(std::move(text));
+    link->named(named);
     scheduleLocked();
   }
 }
@@ -235,7 +246,10 @@ void DeviceLink::flush() {
       switch (message.kind) {
         case wire::Outbound::Kind::Text: raw->sendText(std::move(message.text)); break;
         case wire::Outbound::Kind::Binary: raw->sendBinary(std::move(message.bytes)); break;
-        case wire::Outbound::Kind::Ping: raw->sendPing(message.text); break;
+        case wire::Outbound::Kind::Ping:
+          raw->sendPing(message.text);
+          if (raw->lacksPing()) reportNoPing(raw);
+          break;
       }
     }
   }
@@ -247,6 +261,21 @@ void DeviceLink::flush() {
     } catch (...) {
       log("a channel callback threw");
     }
+  }
+}
+
+void DeviceLink::reportNoPing(const std::shared_ptr<Transport>& raw) {
+  std::function<void(const std::string&)> log;
+  {
+    std::lock_guard lock(_mutex);
+    for (auto& [id, connection] : _connections) {
+      if (connection.raw != raw || std::exchange(connection.reportedNoPing, true)) continue;
+      log = _log;
+    }
+  }
+  if (log) {
+    log("error: this socket's Transport does not implement sendPing, so nothing sent on it is ever acknowledged "
+        "and bulk data will stop after 256 KiB. Implement sendPing and report pongs with Core::transportPong.");
   }
 }
 
