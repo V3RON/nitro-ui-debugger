@@ -8,7 +8,15 @@ import { existsSync, readFileSync } from 'node:fs'
 import { dirname, join, relative, resolve } from 'node:path'
 
 export const ROOT = resolve(import.meta.dir, '../..')
-export const DOCS = ['README.md', 'docs/README.md', 'docs/THIRD_PARTY.md', 'docs/PROTOCOL.md']
+export const DOCS = [
+  'README.md',
+  'CONTRIBUTING.md',
+  'docs/README.md',
+  'docs/THIRD_PARTY.md',
+  'docs/PROTOCOL.md',
+  'packages/link/README.md',
+  'packages/debugger/test/device/README.md',
+]
 
 const UNSOURCED = new Set(['sh', 'text'])
 
@@ -53,7 +61,8 @@ const withoutCode = (markdown: string) => markdown.replace(/^ *```[\s\S]*?^ *```
 
 export function links(markdown: string): string[] {
   const prose = withoutCode(markdown).replace(/`[^`\n]*`/g, 'code')
-  return [...prose.matchAll(/\]\(([^)\s]+)\)/g)].map((match) => match[1]!)
+  // `[text](target)`, and the `[label]: target` lines of reference links.
+  return [...prose.matchAll(/\]\(([^)\s]+)\)|^\[[^\]]+\]: +(\S+)/gm)].map((match) => (match[1] ?? match[2])!)
 }
 
 export function linkProblem(doc: string, link: string): string | undefined {

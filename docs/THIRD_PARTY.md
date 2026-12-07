@@ -1,28 +1,120 @@
-# Offer your native module to the debugger
+# Make your library debuggable
 
-Your native module can serve requests to debugging tools, send them events, listen for theirs, and call other modules, through a small C interface. You don't have to depend on `nitro-ui-debugger`: if an app doesn't have it, your module gets no answer and carries on.
+Your library serves a **domain**: a named group of requests and events, such as `AcmeCart.getItems` and `AcmeCart.changed`. Tools call it through the debugger's connection, so you ship no server of your own.
 
-The worked example is [`ThirdPartySample`](../apps/example/Modules/ThirdPartySample), a module that serves a domain on iOS and Android.
+Serve it [from JavaScript](#from-javascript), or [from native code](#from-native-code) if your data lives there. Either way it works in Debug builds only.
 
-Serving data from JavaScript instead? See [Use the debugger in your app](README.md#serve-data-from-your-javascript).
+**Name your domain** with a capital letter first, then letters and digits, and add your vendor prefix (`MMKVStorage`, not `Storage`). Each name has one owner per app. `Device`, `Target`, `Hub`, `Log`, `Network`, `ViewTree` and `Screenshot` are reserved.
 
-## What you can count on
+## From JavaScript
 
-- **Debug builds only.** In Release, and in apps without the debugger, the entry point doesn't exist.
-- **JSON only.** The C interface can't send or receive binary data.
-- **1 MiB per message.** A larger reply becomes an `Internal` error, and a larger event is dropped.
+The package isn't on npm, so keep your library in this repository's workspace and add `"nitro-ui-debugger": "workspace:*"` to its `peerDependencies`. The app also needs [the debugger installed](README.md), listed in its own `dependencies`: your library's dependency alone doesn't link the native code.
 
-## Bind to the debugger at runtime
+Put your debug code in its own entry, such as `acme-cart/debug`, and have apps load it with `if (__DEV__) require('acme-cart/debug')`. Apps that don't load it aren't affected, and Release bundles don't carry it.
 
-This is the recommended way. Your module has no link-time or package dependency on the debugger.
+The steps below come from [`cart-debug.ts`](examples/app/cart-debug.ts).
 
-### 1. Copy the header into your module
+### 1. Write a handler
 
-Copy [`nitro_debug.h`](../packages/debugger/cpp/NitroDebugger/nitro_debug.h) into your own sources, for example `cpp/<YourModule>/nitro_debug.h`, and don't edit its contents. The sample's [copy](../apps/example/Modules/ThirdPartySample/cpp/ThirdPartySample/nitro_debug.h) adds a comment saying where it came from.
+It gets the full method name and the params as JSON text, and returns the result as JSON text.
+
+<!-- snippet: docs/examples/app/cart-debug.ts -->
+```ts
+// Serves every `AcmeCart.*` request. Takes JSON text, returns JSON text, and is synchronous.
+const handle: DomainHandler = (method, params) => {
+  if (method === 'AcmeCart.getItems') return snapshot()
+
+  if (method === 'AcmeCart.setQuantity') {
+    const { sku, quantity } = (JSON.parse(params) ?? {}) as Partial<CartItem>
+    const item = items.find((entry) => entry.sku === sku)
+    // The `InvalidParams: ` prefix picks the error code. Without one it is `Internal`.
+    if (item === undefined || typeof quantity !== 'number') {
+      throw new Error('InvalidParams: pass a known sku and a quantity')
+    }
+    item.quantity = quantity
+    emit('AcmeCart', 'changed', snapshot())
+    return '{}'
+  }
+```
+
+### 2. Register it
+
+A name can be registered once per JS runtime. A reload starts a new runtime, but a hot update can run your file again in the same one, where a second `registerDomain` throws. This registers once and always calls your newest code:
+
+<!-- snippet: docs/examples/app/cart-debug.ts -->
+```ts
+// A hot update can run this module again in the same JS runtime, where a second `registerDomain`
+// throws. Register once, and let the newest copy of the code answer.
+const runtime = globalThis as { acmeCartHandler?: DomainHandler }
+if (runtime.acmeCartHandler === undefined) {
+  registerDomain('AcmeCart', (method, params) => runtime.acmeCartHandler!(method, params))
+}
+runtime.acmeCartHandler = handle
+```
+
+### 3. Call it
+
+Import the file from an app, run the app, then from the repository root:
+
+```sh
+bun docs/examples/tool/cart-tool.ts
+```
+
+It prints the cart, two `changed` events and the exported CSV.
+
+### Handler rules
+
+- It's synchronous. It can't return a promise.
+- Answer quickly. A tool gets `Timeout` after 5 seconds, including the time your JavaScript thread was busy with other work.
+- Params are `null` when the tool sends none.
+- To fail, throw. Start the message with `InvalidParams: `, `MethodNotFound: `, `TargetUnavailable: ` or `Timeout: ` to pick the code; otherwise it's `Internal`.
+- A result over 1 MiB becomes an error. [Send large data as bytes](#send-bytes).
+- `enable` and `disable` never reach your handler.
+
+### Send events
+
+`emit(domain, event, json)` sends `<domain>.<event>` to the tools that enabled your domain. The event is dropped if none did, the app is disconnected or the params are over 1 MiB. It throws for params that aren't JSON.
+
+To know when someone is listening, set the domain's one listener:
+
+<!-- snippet: docs/examples/app/cart-debug.ts -->
+```ts
+// Runs when the first tool enables `AcmeCart`, and when the last one disables it.
+setEnabledListener('AcmeCart', (enabled) => {
+  if (enabled) emit('AcmeCart', 'changed', snapshot())
+})
+```
+
+### Send bytes
+
+Inside a handler, `sendBlob(arrayBuffer)` attaches bytes to the reply and returns their index. Put `{ "channel": <index> }` where the tool should find them.
+
+<!-- snippet: docs/examples/app/cart-debug.ts -->
+```ts
+  if (method === 'AcmeCart.export') {
+    const csv = items.map((item) => `${item.sku},${item.quantity}`).join('\n')
+    const bytes = new TextEncoder().encode(csv)
+    // `slice` gives a buffer that holds these bytes and nothing else.
+    const channel = sendBlob(bytes.slice().buffer)
+    return JSON.stringify({ csv: { channel }, byteLength: bytes.length })
+  }
+```
+
+`sendBlob` throws outside a handler, so events can't carry bytes. It copies the buffer, and one reply carries at most 64 blobs.
+
+## From native code
+
+A small C interface lets your module serve and call domains with no dependency on `nitro-ui-debugger`. In Release builds, and in apps without the debugger, the entry point doesn't exist and your module carries on.
+
+It carries JSON only, no binary data, at most 1 MiB per message.
+
+The worked example is [`ThirdPartySample`](../apps/example/Modules/ThirdPartySample), for iOS and Android.
+
+### 1. Copy the header
+
+Copy [`nitro_debug.h`](../packages/debugger/cpp/NitroDebugger/nitro_debug.h) into your module, for example `cpp/<YourModule>/nitro_debug.h`. Don't edit its declarations.
 
 ### 2. Look up the entry point
-
-From [`SampleBinding.cpp`](../apps/example/Modules/ThirdPartySample/cpp/SampleBinding.cpp):
 
 <!-- snippet: apps/example/Modules/ThirdPartySample/cpp/SampleBinding.cpp -->
 ```cpp
@@ -46,7 +138,7 @@ const nd_api_v1* findDebuggerApi() {
 
 A null result is normal. Don't log it as an error.
 
-### 3. Check the table before you use it
+### 3. Check the table, then register
 
 Later versions only add fields at the end. Check `version`, and check that `size` covers the last field you call:
 
@@ -59,10 +151,6 @@ bool isUsable(const nd_api_v1* api) {
 }
 ```
 
-A breaking change would export a new symbol, `nitro_debug_api_v2`, next to this one.
-
-### 4. Register your domain, once per process
-
 <!-- snippet: apps/example/Modules/ThirdPartySample/cpp/SampleBinding.cpp -->
 ```cpp
 bool bindSample(const nd_api_v1* api) {
@@ -74,6 +162,8 @@ bool bindSample(const nd_api_v1* api) {
 }
 ```
 
+Bind once per process:
+
 <!-- snippet: apps/example/Modules/ThirdPartySample/cpp/SampleBinding.cpp -->
 ```cpp
 extern "C" void third_party_sample_bind(void) {
@@ -83,17 +173,11 @@ extern "C" void third_party_sample_bind(void) {
     if (api == nullptr) return; // an app without the debugger, or a Release build
 ```
 
-You can register before the debugger has connected, and before or after other modules. Your domain is announced to tools when there is a connection.
+You can register before the debugger connects, in any order with other modules.
 
-## Name your domain
+### 4. Start it on iOS
 
-A domain name is a capital letter followed by letters and digits. **Give it your vendor prefix**: `MMKVStorage`, not `Storage`. The sample's bare `Sample` is only because it's a sample.
-
-Two modules, or a module and the app's JavaScript, can't share a name: `register_domain` returns `-1` for the second. It also returns `-1` for `Device`, `Target`, `Hub`, `Log`, `Network`, `ViewTree` and `Screenshot`. C domains are version 1.
-
-## Start the binding on iOS
-
-Call your binding from `+load`, which runs at app start without anything referring to your file. From [`SampleLoaderApple.mm`](../apps/example/Modules/ThirdPartySample/cpp/SampleLoaderApple.mm):
+Call your binding from `+load`:
 
 <!-- snippet: apps/example/Modules/ThirdPartySample/cpp/SampleLoaderApple.mm -->
 ```objc
@@ -107,15 +191,13 @@ Call your binding from `+load`, which runs at app start without anything referri
 @end
 ```
 
-`+load` can run before your library's C++ static initializers. Don't use a namespace-scope object that needs one from this path.
+`+load` can run before your library's C++ static initializers, so don't rely on namespace-scope objects there.
 
-If you add a `cpp/` folder to a module after building it once, SwiftPM may keep using the old manifest and not find your headers. Change the text of `Package.swift` and run `bunx nitro-ui prepare` again.
+If you add a `cpp/` folder to a module you've already built and SwiftPM can't find your headers, change the text of `Package.swift` and run `bunx nitro-ui prepare` again.
 
-## Start the binding on Android
+### 5. Start it on Android
 
-### 1. Declare an Activity initializer
-
-In your module's [`package.json`](../apps/example/Modules/ThirdPartySample/package.json):
+Declare an Activity initializer in your module's `package.json`:
 
 <!-- snippet: apps/example/Modules/ThirdPartySample/package.json -->
 ```json
@@ -126,9 +208,7 @@ In your module's [`package.json`](../apps/example/Modules/ThirdPartySample/packa
   }
 ```
 
-### 2. Return at once unless the app is debuggable
-
-Kotlin code ships in Release, so check the flag yourself. The initializer runs for every Activity, so bind once. From [`ThirdPartySampleStartup.kt`](../apps/example/Modules/ThirdPartySample/android/src/main/java/com/margelo/nitro/app/thirdpartysample/ThirdPartySampleStartup.kt):
+It runs for every Activity, so bind once. Kotlin ships in Release too, so return unless the app is debuggable. Load the library before your first JNI call.
 
 <!-- snippet: apps/example/Modules/ThirdPartySample/android/src/main/java/com/margelo/nitro/app/thirdpartysample/ThirdPartySampleStartup.kt -->
 ```kotlin
@@ -145,11 +225,7 @@ Kotlin code ships in Release, so check the flag yourself. The initializer runs f
   @JvmStatic private external fun nativeBind()
 ```
 
-`System.loadLibrary("NitroUIRuntime")` must come before your first JNI call.
-
-### 3. Add the JNI entry point
-
-From [`SampleJni.cpp`](../apps/example/Modules/ThirdPartySample/cpp/SampleJni.cpp):
+Add the JNI entry point:
 
 <!-- snippet: apps/example/Modules/ThirdPartySample/cpp/SampleJni.cpp -->
 ```cpp
@@ -160,40 +236,26 @@ Java_com_margelo_nitro_app_thirdpartysample_ThirdPartySampleStartup_nativeBind(J
 }
 ```
 
-### 4. Keep the linker from dropping your code
-
-Your module is a static library linked into `libNitroUIRuntime.so`. **The linker drops object files that nothing refers to.** Java finds JNI functions by name at runtime, and so does `dlsym`, which the linker can't see. Without this step your app crashes at startup with `UnsatisfiedLinkError`.
-
-Add `android/nitro-ui.cmake` to your module and name **every JNI entry point** with `LINKER:--undefined=`. The sample's [`nitro-ui.cmake`](../apps/example/Modules/ThirdPartySample/android/nitro-ui.cmake):
+**Then keep the linker from dropping it.** Your module is a static library inside `libNitroUIRuntime.so`, and the linker drops code that nothing refers to. Without this step your app crashes at startup with `UnsatisfiedLinkError`. In `android/nitro-ui.cmake`, name every JNI entry point, and anything reached only through `dlsym`, with `LINKER:--undefined=`:
 
 <!-- snippet: apps/example/Modules/ThirdPartySample/android/nitro-ui.cmake -->
 ```cmake
 target_link_options(NitroUIRuntime PRIVATE "LINKER:--undefined=Java_com_margelo_nitro_app_thirdpartysample_ThirdPartySampleStartup_nativeBind")
 ```
 
-Name **anything reached only through `dlsym`** too. The debugger does this for its own entry point, next to its JNI functions, and only in Debug because its code doesn't exist in Release:
-
-<!-- snippet: packages/debugger/android/nitro-ui.cmake -->
-```cmake
-foreach(symbol
-    nitro_debug_api_v1
-    Java_com_margelo_nitro_app_nitrodebugger_NativeCore_nativeStart
-```
-
-<!-- snippet: packages/debugger/android/nitro-ui.cmake -->
-```cmake
-  target_link_options(NitroUIRuntime PRIVATE "$<$<CONFIG:Debug>:LINKER:--undefined=${symbol}>")
-endforeach()
-```
-
-A misspelled name is accepted silently. After a Debug build, take the library out of the APK and check that each symbol is in it. `llvm-nm` comes with the NDK, under `toolchains/llvm/prebuilt/<host>/bin/`.
+A misspelled name is accepted silently. After a Debug build, check that each of your symbols is in the library. `llvm-nm` is in the NDK, under `toolchains/llvm/prebuilt/<host>/bin/`.
 
 ```sh
 unzip -o android/app/build/outputs/apk/debug/app-debug.apk 'lib/arm64-v8a/libNitroUIRuntime.so' -d /tmp/apk
-llvm-nm -D --defined-only /tmp/apk/lib/arm64-v8a/libNitroUIRuntime.so | grep -e nativeBind -e nitro_debug_api_v1
+llvm-nm -D --defined-only /tmp/apk/lib/arm64-v8a/libNitroUIRuntime.so | grep nativeBind
 ```
 
-## The functions
+### Swift and Kotlin modules
+
+- **Swift:** add a small C target to your package that holds your copy of the header, and use it from Swift.
+- **Kotlin:** you need a small C or C++ JNI file that talks to the table. There's no Kotlin wrapper.
+
+## C interface reference
 
 <!-- snippet: packages/debugger/cpp/NitroDebugger/nitro_debug.h -->
 ```c
@@ -207,49 +269,59 @@ typedef void (*nd_result_fn)(void* user, const char* result_json, const char* er
 |---|---|---|
 | `register_domain(domain, handler, user)` | Serves every `<domain>.*` request. | `0`, or `-1` if the name is taken, reserved or invalid. |
 | `emit(domain, event, params_json)` | Sends `<domain>.<event>` to tools. `params_json` may be `NULL`. | nothing |
-| `subscribe(event, listener, user)` | Listens for an event that a tool sends to this device, such as `AcmeStorage.refresh`. | An id above 0, or `-1`. |
-| `call(method, params_json, on_result, user)` | Calls a method on this device, on the hub or on a tool. `params_json` and `on_result` may be `NULL`. | nothing |
-| `unregister_domain(domain)` | Stops serving a domain. | `0`, or `-1` if not registered. |
+| `subscribe(event, listener, user)` | Listens for an event a tool sends to this device. | An id above 0, or `-1`. |
+| `call(method, params_json, on_result, user)` | Calls a method on this device, the hub or a tool. `params_json` and `on_result` may be `NULL`. | nothing |
+| `unregister_domain(domain)` | Stops serving a domain. | `0`, or `-1`. |
 | `unsubscribe(id)` | Ends a subscription. | `0`, or `-1`. |
 | `is_enabled(domain)` | Whether any tool wants this domain's events. | `1` or `0`. |
 | `set_enabled_listener(domain, fn, user)` | Sets the one listener told when that changes. `NULL` removes it. | nothing |
 
-## The rules
+C domains are version 1.
+
+### Rules
 
 **Strings**
-- NUL-terminated UTF-8. JSON you pass in must be valid JSON.
-- **Every pointer given to your callback is valid only during that call.** Copy what you use later.
+
+- NUL-terminated UTF-8. JSON you pass in must be valid.
+- Every pointer given to your callback is valid only during that call. Copy what you use later.
 - `params_json` is the text `null` when the sender gave none.
 
 **Replies**
-- **Call `reply` exactly once** for every request, from any thread, at once or later. `reply_ctx` is valid until you do. A request you never answer times out for the caller.
+
+- Call `reply` exactly once for every request, from any thread, at once or later. `reply_ctx` is valid until you do. If you never reply, the caller times out.
 - For success, pass `result_json` (`NULL` means `null`). For failure, pass `error_message`.
 - The error code is `Internal`, unless the message starts with `TargetUnavailable: `, `MethodNotFound: `, `InvalidParams: `, `Timeout: ` or `Internal: `.
 - `<domain>.enable` and `<domain>.disable` never reach your handler.
 
 **Threads**
-- Handlers, listeners, enabled listeners and `on_result` run on the debugger's **routing thread**. **Never block it**: every other request on the device waits behind you.
-- **Don't call into your platform runtime (JNI or Objective-C) from that thread.** It isn't yours. Hand the work to a thread or queue you own, or to the main thread for UI work.
+
+- Handlers, listeners, enabled listeners and `on_result` run on the debugger's routing thread. Never block it: every other request on the device waits behind you.
+- Don't call into JNI or Objective-C from that thread. Hand the work to a thread or queue you own, or to the main thread for UI work.
 - You may call every function of the table from any thread.
 
 **Lifetime**
+
 - A `user` pointer must live as long as its registration or subscription. The `user` you give `call` must live until `on_result` has run.
-- When `unregister_domain`, `unsubscribe` or `set_enabled_listener` returns, the callback it removed isn't running on another thread and won't run again. Because it waits for a running callback, don't hold a lock around it that the callback also takes.
-- `unregister_domain` doesn't remove the domain's enabled listener. Remove that with `set_enabled_listener(domain, NULL, NULL)` before you free its `user`.
+- When `unregister_domain`, `unsubscribe` or `set_enabled_listener` returns, the callback it removed isn't running on another thread and won't run again. It waits for a running callback, so don't hold a lock around it that the callback also takes.
+- `unregister_domain` doesn't remove the domain's enabled listener. Remove it with `set_enabled_listener(domain, NULL, NULL)` before you free its `user`.
 
 **Delivery**
+
 - Events are best effort. `emit` while disconnected drops the event.
 - `call` to a domain on this device needs no connection. Any other `call` while disconnected fails at once.
 - A `call` with no reply fails with `Timeout` after 10 seconds.
 - `on_result` runs exactly once. On success `error_message` is `NULL`. On failure `result_json` is `NULL` and `error_message` is `<Code>: <text>`.
 
 **Enabling**
-- Tools enable domains by name, even before you register. A listener set later is told `1` soon after.
+
+- Tools can enable your domain before you register it. A listener set later is told `1` soon after.
 - A closed connection disables every domain. The hub enables them again after the app reconnects.
 
-## Hand work to your own thread
+## Native recipes
 
-Copy what you need, post it to a thread of your own, and reply from there. [`AcmeStorageDebugging.cpp`](examples/third-party/cpp/AcmeStorageDebugging.cpp) is a complete domain written this way:
+[`AcmeStorageDebugging.cpp`](examples/third-party/cpp/AcmeStorageDebugging.cpp) is a complete domain to copy from. [`SampleBinding.cpp`](../apps/example/Modules/ThirdPartySample/cpp/SampleBinding.cpp) shows the rest, including `on_result`.
+
+### Reply from your own thread
 
 <!-- snippet: docs/examples/third-party/cpp/AcmeStorageDebugging.cpp -->
 ```cpp
@@ -273,43 +345,11 @@ void Debugging::handle(void* user, const char* method, const char*, nd_reply_fn 
 }
 ```
 
-On Android, a thread you create from C++ isn't attached to the Java VM. Attach it before it calls into Java, and detach it before it exits. Look up your classes earlier, in your `nativeBind`, where your app's class loader is available: your module can't define its own `JNI_OnLoad`, because all modules share one library.
+On Android, attach a thread you create in C++ to the Java VM before it calls Java, and detach it before it exits. Look up your classes in `nativeBind`, where your app's class loader is available. Your module can't define `JNI_OnLoad`, because all modules share one library.
 
-## Send events only while a tool listens
+### Listen for a tool's event
 
-Set an enabled listener, and stop your work when it says `0`. The sample ticks once a second while enabled:
-
-<!-- snippet: apps/example/Modules/ThirdPartySample/cpp/SampleBinding.cpp -->
-```cpp
-void onEnabled(void* user, int enabled) {
-  auto* sample = static_cast<Sample*>(user);
-  uint64_t epoch = 0;
-  {
-    std::lock_guard lock(sample->mutex);
-    epoch = ++sample->epoch;
-  }
-  if (enabled != 0) scheduleTick(sample, epoch);
-}
-```
-
-For work that happens on demand, ask `is_enabled` first:
-
-<!-- snippet: docs/examples/third-party/cpp/AcmeStorageDebugging.cpp -->
-```cpp
-void Debugging::onRefresh(void* user, const char*, const char*) {
-  auto* self = static_cast<Debugging*>(user);
-  self->_worker.post([self] {
-    // Don't do the work when no tool is listening.
-    if (self->_api->is_enabled(kDomain) == 0) return;
-    const std::string params = "{\"keys\":" + self->_readKeys() + "}";
-    self->_api->emit(kDomain, "changed", params.c_str());
-  });
-}
-```
-
-## Listen for events from tools
-
-A tool can send an event to a device. Subscribe to it by its full name:
+Subscribe by the event's full name:
 
 <!-- snippet: docs/examples/third-party/cpp/AcmeStorageDebugging.cpp -->
 ```cpp
@@ -317,34 +357,22 @@ A tool can send an event to a device. Subscribe to it by its full name:
   self->_subscription = api->subscribe("AcmeStorage.refresh", onRefresh, self.get());
 ```
 
-`subscribe` doesn't see events that other modules on the same device `emit`; those go to tools only.
+`subscribe` doesn't see events that modules on the same device `emit`; those go to tools only.
 
-## Call a module, a tool or the hub
+To skip work while no tool listens, ask `is_enabled` first, or start and stop it from an enabled listener.
 
-`call` takes `Domain.method`. A domain on this device is called directly, without the network. Anything else goes to the hub, which answers `Hub.*` itself and passes other domains to the tool that serves them. If no tool does, you get `TargetUnavailable`.
+### Call a module, a tool or the hub
 
-The sample passes a request's reply along until the hub answers:
-
-<!-- snippet: apps/example/Modules/ThirdPartySample/cpp/SampleBinding.cpp -->
-```cpp
-// Runs exactly once. Success has the hub's `{"now":…}` and no error; failure has `<Code>: <text>`,
-// which `reply` takes as it is.
-void onHubTime(void* user, const char* result, const char* error) {
-  const std::unique_ptr<Pending> pending(static_cast<Pending*>(user));
-  pending->reply(pending->context, result, error);
-}
-```
+`call` takes `Domain.method`. A domain on this device is called directly. Anything else goes to the hub, which answers `Hub.*` itself and passes other domains to the tool that serves them; if none does, you get `TargetUnavailable`. You can't `enable` or `disable` a domain with `call`.
 
 <!-- snippet: apps/example/Modules/ThirdPartySample/cpp/SampleBinding.cpp -->
 ```cpp
     sample->api->call("Hub.time", nullptr, onHubTime, new Pending{reply, context});
 ```
 
-You can't `enable` or `disable` a domain with `call`; only tools can.
+### Remove what you registered
 
-## Remove what you registered
-
-Most modules register once and keep it for the whole process. If yours can be torn down, remove your callbacks before you free their data:
+Most modules register once for the whole process. If yours can be torn down, remove your callbacks before you free their data:
 
 <!-- snippet: docs/examples/third-party/cpp/AcmeStorageDebugging.cpp -->
 ```cpp
@@ -354,34 +382,22 @@ Most modules register once and keep it for the whole process. If yours can be to
   // `_worker` goes next. It finishes what is queued, so every request still gets its reply.
 ```
 
-Don't tear down from inside a debugger callback: waiting for your own thread there would block the routing thread.
+Don't tear down from inside a debugger callback: waiting for your own thread there blocks the routing thread.
 
-## Swift and Kotlin modules
+## Check your library
 
-- **Swift:** add a small C target to your package that holds your copy of `nitro_debug.h`, and use it from Swift. The rules above apply unchanged.
-- **Kotlin only:** you need a small JNI file in C or C++ that talks to the table, plus the `nitro-ui.cmake` lines above. There's no Kotlin wrapper.
-
-## Link against the debugger instead (not recommended)
-
-Your module can link the debugger directly:
-
-- **iOS:** in your `Package.swift`, add `.package(path: "../app-nitrodebugger")` and make your C++ target depend on its `NitroDebugger` product. That path is a NitroUI CLI convention. Keep your own copy of `nitro_debug.h`; the debugger's isn't visible to your package.
-- **Android:** add `target_link_libraries(<your library> NitroDebugger)` to your `android/nitro-ui.cmake`.
-
-The costs: every app that uses your module must install the debugger, and `nitro_debug_api_v1` doesn't exist in Release, so you have to compile your calls out of Release builds or they won't link.
-
-## Check your module
-
-Run your app with the debugger, then call your domain from a tool. The sample ships its own check, [`tools/check.ts`](../apps/example/Modules/ThirdPartySample/tools/check.ts), which is a good starting point for yours:
+Run an app with the debugger and call your domain [from a tool](PROTOCOL.md). The sample's [`tools/check.ts`](../apps/example/Modules/ThirdPartySample/tools/check.ts) is a starting point for your own check:
 
 ```sh
 bun apps/example/Modules/ThirdPartySample/tools/check.ts --udid <simulator UDID>   # or: --avd <name>
 ```
 
-You can test your binding on your Mac without a device, against the debugger's C++ core or against a table you fill in yourself, as the sample's [`test/`](../apps/example/Modules/ThirdPartySample/test) folder does.
+The sample's [`test/`](../apps/example/Modules/ThirdPartySample/test) folder shows how to test a native binding on your Mac, without a device.
 
 | Problem | Likely cause |
 |---|---|
-| Android crashes at startup with `UnsatisfiedLinkError` | A JNI function is missing from `nitro-ui.cmake`, or misspelled there. |
-| Your domain never shows up | The lookup returned null (a Release build, or no debugger), or `register_domain` returned `-1`. |
-| Tools get `Timeout` | A path in your handler doesn't call `reply`, or something blocks the routing thread. |
+| Your domain never shows up | JavaScript: your debug entry isn't imported. Native: the lookup returned null, or `register_domain` returned `-1`. |
+| `cannot register the domain "…"` | The name is invalid, reserved, taken or registered twice. |
+| Tools get `TargetUnavailable` | The app is reloading or closed, or the domain name differs. |
+| Tools get `Timeout` | The JavaScript thread is busy, the app is suspended, or a native path never calls `reply`. |
+| Android crashes with `UnsatisfiedLinkError` | A JNI function is missing from `nitro-ui.cmake`, or misspelled there. |

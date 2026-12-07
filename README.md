@@ -1,31 +1,43 @@
 # nitro-ui-debugger
 
-One debugging connection for each running [NitroUI](https://github.com/margelo/nitro-ui) app, shared by every tool. A hub inside the dev server knows which device each connection belongs to, passes requests and events between apps and tools, and carries binary data. It works in Debug builds only, on iOS Simulators and Android emulators.
+### The universal debugger backend for NitroUI libraries
 
-The packages aren't published to npm.
+[![MIT licence][license-badge]][license]
+
+NitroUI libraries shouldn't each ship their own debug server. nitro-ui-debugger gives
+every running app one native connection to a hub inside `nitro-ui start`. Libraries plug
+into it to expose what they know (requests, storage, state, timings) and any tool
+(a DevTools panel, a CLI, an AI agent) reads it through the same hub. Debug builds only.
+
+## Features
+
+- **One backend for every library:** register a domain, answer requests, emit events. No sockets, ports or servers in your library.
+- **From JavaScript or native code:** a small JS API, or an optional C interface for native modules that keeps working when the debugger isn't installed.
+- **Always connected:** the connection is native. It survives reloads, reconnects on its own and, after the first launch, opens before JavaScript starts.
+- **Many devices, no confusion:** each device gets its own id, so tools always know which app they're talking to.
+- **Binary data built in:** send screenshots, dumps or files over channels with flow control, next to JSON.
+- **Any tool can connect:** a plain WebSocket protocol with typed messages.
+- **Nothing in production:** native code compiles out and the debugger adds nothing to Release bundles.
+
+## Compatibility
+
+| nitro-ui-debugger | NitroUI | nitro-core |
+|---|---|---|
+| unreleased | 0.4.0 | 1.0.0-alpha.nightly.137 |
+
+Nothing is on npm yet; use it from this repository.
 
 ## Documentation
 
-- [Use the debugger in your app](docs/README.md): install, register the plugin, serve data from JavaScript, troubleshoot.
-- [Offer your native module to the debugger](docs/THIRD_PARTY.md): the optional C interface for native module authors.
-- [Write a tool for the hub](docs/PROTOCOL.md): the `/tool` endpoint, for tool authors.
+- [Add the debugger to your app](docs/README.md)
+- [Make your library debuggable](docs/THIRD_PARTY.md)
+- [Build a tool](docs/PROTOCOL.md)
 
-## In this repository
+Working on the debugger itself? See [Contributing](CONTRIBUTING.md).
 
-| Folder | What's in it |
-|---|---|
-| [`packages/debugger`](packages/debugger) | The package an app installs: native module, JavaScript functions, plugin and hub. |
-| [`packages/protocol`](packages/protocol), [`packages/link`](packages/link) | Message types and binary channels, used by the hub and by tools. |
-| [`apps/example`](apps/example) | An example app, with [a sample native module](apps/example/Modules/ThirdPartySample). |
-| [`docs/examples`](docs/examples) | The code shown in the docs. `bash docs/examples/run.sh` checks it. |
+## Made by @V3RON
 
-## Check the whole stack
+An open source project by [@V3RON](https://github.com/V3RON), free to use under the [MIT licence](LICENSE). If it helps you, a star helps it. 🌟
 
-`scripts/e2e.ts` builds the example app and runs it on two iOS Simulators and one Android emulator, through the real dev server and hub. It creates its own simulators and removes them, and starts an existing AVD read-only. You need Xcode, the Android SDK with an AVD, and at least 8 GB of free disk.
-
-```sh
-bun scripts/e2e.ts             # both platforms
-bun scripts/e2e.ts --ios       # one platform: --ios or --android
-bun scripts/e2e-release.ts     # Release builds hold no debugger; run after e2e.ts, which keeps the Debug builds it compares with
-bun scripts/e2e-without-debugger.ts   # the app and the sample module run with the debugger removed
-```
+[license-badge]: https://img.shields.io/badge/license-MIT-blue?style=for-the-badge
+[license]: ./LICENSE

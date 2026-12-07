@@ -1,23 +1,148 @@
-# Write a tool for the hub
+# Build a tool
 
-A tool is any program that connects to the hub's `/tool` endpoint: an inspector, a command-line script, an agent. Through it you can list the running apps, call their domains, receive their events and bytes, and serve requests they make.
+A tool is any program that connects to the hub: a DevTools panel, a CLI, an AI agent. It lists the running apps, calls their domains, receives their events and bytes, and can serve requests they make.
 
-To get a hub, run an app with the debugger as described in [Use the debugger in your app](README.md).
+## Try it
+
+[Run an app with the debugger](README.md), then from the repository root:
+
+```sh
+bun docs/examples/tool/list-devices.ts
+```
+
+It prints each device and its domains. A **domain** is a named group of requests and events that the app or one of its libraries serves.
 
 ## Connect
 
 Open a WebSocket to `ws://127.0.0.1:9230/tool`. The port is the plugin's `port` option.
 
-- There's no authentication. A connection with an `Origin` header is refused unless the origin is `localhost`, `127.0.0.1` or `[::1]`.
-- Text frames carry one JSON message each. Binary frames carry [channels](#receive-bytes).
-- The hub pings every 5 seconds and drops a connection that misses 3 pongs. WebSocket libraries answer pings for you.
-- To name your tool in the hub's log, send `Hub.hello` with `{ "name": "…" }`. It's optional.
+- Text frames carry one JSON message each. Binary frames carry [channels](#receive-bytes). A plain WebSocket is enough until you call something that returns bytes.
+- There's no authentication, and the hub listens on all network interfaces, so `/tool` is reachable from your local network. A connection with an `Origin` header is refused unless it's `localhost`, `127.0.0.1` or `[::1]`.
+- The hub pings every 5 seconds and drops a connection that misses 3 pongs. WebSocket libraries answer for you.
 
-**A plain WebSocket is enough for JSON.** If you call anything that returns bytes, use the link library, or implement the [binary frames](#binary-frame-format).
+The TypeScript examples run on Bun and use `nitro-ui-debugger-link` and `nitro-ui-debugger-protocol`. Neither is on npm: add them as `workspace:*` dependencies inside this repository. Copy [`client.ts`](examples/tool/client.ts) to start; [`cart-tool.ts`](examples/tool/cart-tool.ts) uses it from start to finish.
 
-The TypeScript examples run on Bun and use `nitro-ui-debugger-link` and `nitro-ui-debugger-protocol`. Neither is published to npm: add them to your tool as `workspace:*` dependencies inside this repository. [`client.ts`](examples/tool/client.ts) is a small client you can copy. [`cart-tool.ts`](examples/tool/cart-tool.ts) uses it from start to finish.
+With the [link library](../packages/link/README.md), attach one message listener as soon as the link exists, and dispatch from there. Text that arrived earlier goes to the first listener only.
 
-Attach your message listener as soon as the link exists. Text that arrived earlier goes to the first listener only, so use one listener and dispatch from there.
+## Call a device
+
+Send a request with the device's key in `device`:
+
+<!-- snippet: docs/examples/tool/cart-tool.ts -->
+```ts
+const { result: before } = await tool.request('AcmeCart.getItems', undefined, device)
+```
+
+The methods depend on the app and its libraries. The one built into every device is `Device.state`, which returns diagnostic data: don't depend on its shape.
+
+## Find devices
+
+`Hub.listDevices` returns an array of:
+
+| Field | |
+|---|---|
+| `deviceKey` | What you send in `device`. See [device keys](#device-keys). |
+| `name`, `platform`, `appId` | `platform` is `ios` or `android`. |
+| `model`, `osVersion` | |
+| `simulatorUdid`, `avdName` | Only on iOS Simulators and Android emulators. Use them to pick a particular one. |
+| `domains` | Everything the device serves now, as `{ name, version }`. |
+| `targets` | Its JavaScript runtimes, as `{ target: "js", generation, domains }`. |
+| `connected` | Always `true`: a device that disconnects leaves the list. |
+
+The hub also sends every tool these events. All carry `device`.
+
+| Event | Params | When |
+|---|---|---|
+| `Hub.deviceAdded` | a device, as above | It connected. |
+| `Hub.deviceRemoved` | `{ deviceKey }` | It disconnected. |
+| `Device.domainAdded` | `{ name, version, target?, generation? }` | A domain appeared, or moved to a new JS runtime. `target` and `generation` are set for JavaScript domains. |
+| `Device.domainRemoved` | `{ name }` | A domain went away. |
+| `Target.created` | `{ target: "js", generation }` | A JS runtime started. |
+| `Target.destroyed` | `{ target: "js", generation }` | It ended, usually because of a reload. |
+
+**Wait for the domain you need.** `Hub.deviceAdded` usually lists only native domains; JavaScript domains follow as `Device.domainAdded`.
+
+**Track domains by name**, using `Device.domainAdded` and `Device.domainRemoved` only:
+
+- On a reload, the new runtime's `Target.created` and `Device.domainAdded` can arrive before the old runtime's `Target.destroyed`.
+- A new runtime can take over a name before you see it removed.
+- A device that disconnects sends only `Hub.deviceRemoved`, no `Target.destroyed`.
+
+[`devices.ts`](examples/tool/devices.ts) keeps a live list:
+
+<!-- snippet: docs/examples/tool/devices.ts -->
+```ts
+  function apply({ method, params, device: key }: EventMessage): void {
+    if (method === 'Hub.deviceAdded') add(params as DeviceInfo)
+    else if (method === 'Hub.deviceRemoved') devices.delete((params as DeviceRemovedParams).deviceKey)
+    // Track domains by name. After a reload, the new runtime's `domainAdded` can arrive before the
+    // old runtime's `Target.destroyed`, so don't clear domains when a `Target.*` event arrives.
+    else if (method === 'Device.domainAdded') devices.get(key!)?.domains.add((params as DomainAddedParams).name)
+    else if (method === 'Device.domainRemoved') devices.get(key!)?.domains.delete((params as DomainRemovedParams).name)
+    else return
+    changed()
+  }
+
+  // Listen first. The list covers every event sent before its reply, so replacing the map is safe.
+  tool.onEvent(apply)
+  const { result } = await tool.request('Hub.listDevices')
+```
+
+## Device keys
+
+A device key is 40 hexadecimal characters. One app on one device keeps its key across reloads and restarts; reinstalling can change it. Don't parse it.
+
+- Two live devices with the same identity, such as two copies of one AVD, get `<key>` and `<key>#2`. A suffix can change between restarts.
+- A restarted app takes over its old key: you see `Hub.deviceRemoved`, then `Hub.deviceAdded`.
+- After a network hiccup, an app can get `#2` for a while. When the hub drops the old connection, you see `Hub.deviceRemoved` for `#2`, then `Hub.deviceAdded` for the plain key.
+
+When a key changes like that, your enabled domains move with it, and a `disable` sent to the old key still works. A new request to the old key gets `TargetUnavailable`. Replies and events for a request in flight carry the new `device`, so **match replies by `id`, never by `device`**.
+
+## Receive events
+
+Enable a domain on a device with `<Domain>.enable`, and send `<Domain>.disable` when you're done:
+
+<!-- snippet: docs/examples/tool/cart-tool.ts -->
+```ts
+// Events arrive only for domains you enabled, and only from that device.
+const stop = tool.onEvent((event) => {
+  if (event.method === 'AcmeCart.changed' && event.device === device) console.log('changed', JSON.stringify(event.params))
+})
+await tool.request('AcmeCart.enable', undefined, device)
+```
+
+- You can enable a domain before the device serves it.
+- The device only hears about the first tool to enable a domain and the last to disable it, so don't expect a fresh snapshot.
+- Your enables survive a device reconnecting with the same key. After a hub restart, connect and enable again. Disconnecting disables them all.
+- Events are best effort. If you read too slowly, the hub drops them.
+
+## Send events to a device
+
+Send an event with `device`. Native modules that subscribed to the name receive it; JavaScript domains can't listen.
+
+<!-- snippet: docs/examples/tool/client.ts -->
+```ts
+    /** Sends an event to a device. Native modules there can subscribe to it. */
+    emit(method: string, params: unknown, device: string) {
+      send({ method, params, device })
+    },
+```
+
+## Serve requests from devices
+
+Claim a domain with `Hub.registerDomain` and `{ "name": "AcmeCatalog" }`. Requests from devices arrive with `device` set. Reply with the same `id` within 10 seconds.
+
+<!-- snippet: docs/examples/tool/catalog-tool.ts -->
+```ts
+await tool.serve('AcmeCatalog', (request) => {
+  // `request.device` says which device is asking.
+  const { sku } = request.params as { sku: string }
+  console.log(`lookup ${sku} for ${request.device}`)
+  return { sku, price: prices[sku] ?? null }
+})
+```
+
+A name belongs to one tool until it disconnects. Reserved names and names another tool holds are refused with `InvalidParams`.
 
 ## Messages
 
@@ -45,15 +170,13 @@ export type EventMessage = Address & {
 }
 ```
 
-`Address` is `{ device?: string; target?: string }`.
-
-- `id` and `method` make a request. `id` alone is a response. `method` alone is an event.
+- `id` and `method` make a request, `id` alone a response, `method` alone an event.
 - `method` is `Domain.name`. A domain is a capital letter followed by letters and digits.
-- `id` is a whole number that you choose. It only has to be unique among your own unanswered requests: two tools can both send `1`.
-- `device` is a [device key](#device-keys). You set it on what you send to a device. The hub sets it on what comes from one.
+- `id` is a whole number you choose, unique among your own unanswered requests.
+- `device` is a device key. You set it on what you send to a device; the hub sets it on what comes from one.
 - `target` is reserved. Leave it out.
-- A message may not carry another kind's fields, such as `params` in a response. The hub answers a bad request with `InvalidParams`.
-- One JSON message is at most 1 MiB. The hub refuses a larger one, and closes the connection with code 1009 for a frame over 16 MiB.
+- Don't mix fields of two kinds, such as `params` in a response. The hub answers a bad request with `InvalidParams`.
+- A JSON message is at most 1 MiB. The hub refuses a larger one, and closes the connection with code 1009 for a frame over 16 MiB.
 
 A request, its reply, an event, an error, and a reply with bytes:
 
@@ -66,168 +189,32 @@ A request, its reply, an event, an error, and a reply with bytes:
 {"id":9,"result":{"csv":{"channel":0},"byteLength":17},"channels":["3f9c1a72b4d84e0f9a51c7d2e8b60431"],"device":"5f0c0d9a6f4a2d1b8e3c7a9d0b1e2f3a4c5d6e7f"}
 ```
 
-The hub passes `params` and `result` through byte for byte. It changes only `id`, `device`, `target` and `channels`.
-
 ## Errors and timeouts
 
 | Code | When you see it |
 |---|---|
-| `TargetUnavailable` | No such device, no such domain on it, or the device or its JS runtime went away before replying. |
-| `MethodNotFound` | The domain exists but has no such method, or the hub has no such `Hub.*` method. |
+| `TargetUnavailable` | No such device or domain, or the device or its JS runtime went away before replying. |
+| `MethodNotFound` | The domain or the hub has no such method. |
 | `InvalidParams` | A request to a device without `device`, a message the hub can't accept, or params the handler rejects. |
-| `Timeout` | No reply within 10 seconds, or 5 seconds for a domain served by JavaScript. |
+| `Timeout` | No reply within 10 seconds, or 5 seconds from a JavaScript domain. A later reply is dropped. |
 | `Internal` | The handler failed, returned something that isn't JSON or is over 1 MiB, or one side reads too slowly. |
 
-A reply that arrives after `Timeout` is dropped. Domains choose which code their own failures use.
+Domains choose the codes for their own failures.
 
-## Find devices
+## Hub methods
 
-`Hub.listDevices` returns an array:
+Send these without `device`.
 
-<!-- snippet: packages/protocol/src/domains.ts -->
-```ts
-export type DeviceInfo = {
-  /** May carry a `#2`, `#3`… suffix when two live devices share a key (§4.3). */
-  deviceKey: string
-  name: string
-  platform: Platform
-  appId: string
-  connected: boolean
-  /** Labels from `hello` (§4.3); not part of the key. */
-  model: string
-  osVersion: string
-  /** Simulators only: matches `simctl` (§4.3). */
-  simulatorUdid?: string
-  /** Android emulators only (§4.3). */
-  avdName?: string
-  domains: DomainInfo[]
-  targets: TargetInfo[]
-}
-```
-
-`domains` is everything the device serves now. `targets` lists its JavaScript runtimes, each as `{ target: "js", generation, domains }`. `connected` is always `true`: a device that disconnects leaves the list. To pick a particular device, match `simulatorUdid` or `avdName`.
-
-The hub also tells every tool about changes, without asking:
-
-| Event | Params | When |
+| Method | Params | Result |
 |---|---|---|
-| `Hub.deviceAdded` | a `DeviceInfo` | A device connected. |
-| `Hub.deviceRemoved` | `{ deviceKey }` | It disconnected. |
-| `Device.domainAdded` | `{ name, version, target?, generation? }` | A domain appeared, or moved to a new JS runtime. `target` and `generation` are set for JavaScript domains. |
-| `Device.domainRemoved` | `{ name }` | A domain went away. |
-| `Target.created` | `{ target: "js", generation }` | A JS runtime started. |
-| `Target.destroyed` | `{ target: "js", generation }` | It ended, usually because of a reload. |
-
-All carry `device`.
-
-### Don't assume a domain is there at once
-
-A device's `Hub.deviceAdded` usually lists only its native domains. JavaScript domains follow as `Device.domainAdded`. Wait for the domain you need.
-
-### Track domains by name
-
-- Remove a domain on `Device.domainRemoved`; add or replace it on `Device.domainAdded`. Ignore `Target.*` for this.
-- On a reload, the old runtime's domains are removed, then `Target.destroyed` follows. **The new runtime's `Target.created` and `Device.domainAdded` can arrive in between.**
-- A new runtime can also take over a name with `Device.domainAdded` before you saw it removed.
-- When a device connects, the hub tells you about the runtimes it already has. You get `Target.destroyed` only for runtimes whose `Target.created` that connection saw.
-- A device that disconnects sends no `Target.destroyed`, only `Hub.deviceRemoved`.
-
-[`devices.ts`](examples/tool/devices.ts) keeps a list this way:
-
-<!-- snippet: docs/examples/tool/devices.ts -->
-```ts
-  function apply({ method, params, device: key }: EventMessage): void {
-    if (method === 'Hub.deviceAdded') add(params as DeviceInfo)
-    else if (method === 'Hub.deviceRemoved') devices.delete((params as DeviceRemovedParams).deviceKey)
-    // Track domains by name. After a reload, the new runtime's `domainAdded` can arrive before the
-    // old runtime's `Target.destroyed`, so don't clear domains when a `Target.*` event arrives.
-    else if (method === 'Device.domainAdded') devices.get(key!)?.domains.add((params as DomainAddedParams).name)
-    else if (method === 'Device.domainRemoved') devices.get(key!)?.domains.delete((params as DomainRemovedParams).name)
-    else return
-    changed()
-  }
-
-  // Listen first. The list covers every event sent before its reply, so replacing the map is safe.
-  tool.onEvent(apply)
-  const { result } = await tool.request('Hub.listDevices')
-```
-
-## Device keys
-
-A device key is 40 hexadecimal characters that the hub derives from the platform, the device's own id and the app id. One app on one device keeps its key across reloads and restarts. Don't parse it. Reinstalling an app can change it.
-
-- **Two live devices with the same identity**, such as two copies of one Android emulator image, get `<key>` and `<key>#2`. A suffix can change between restarts.
-- **A restarted app** takes over its old key: you see `Hub.deviceRemoved` and then `Hub.deviceAdded` for it.
-- **A key can be handed over.** After a network hiccup, an app can reconnect before the hub notices its old connection is dead, and get `#2` for a while. When the old connection goes, the app takes the plain key back: you see `Hub.deviceRemoved` for `#2`, then `Hub.deviceAdded` for the plain key.
-
-When a key is handed over:
-- Your enabled domains move with it. A later `disable` sent to the old key still reaches them.
-- A new request sent to the old key gets `TargetUnavailable`.
-- Replies and events for a request already in flight carry the new `device` value. **Match replies by `id`, never by `device`.**
-
-## Call a device
-
-Send a request with `device`:
-
-<!-- snippet: docs/examples/tool/cart-tool.ts -->
-```ts
-const { result: before } = await tool.request('AcmeCart.getItems', undefined, device)
-```
-
-Which methods exist depends on the app and its modules. `Device.state` works on every device and returns diagnostic data: don't depend on its shape.
-
-## Receive events
-
-A device's events reach you only after you enable the domain on that device. Send `<Domain>.enable`, and `<Domain>.disable` when you're done.
-
-<!-- snippet: docs/examples/tool/cart-tool.ts -->
-```ts
-// Events arrive only for domains you enabled, and only from that device.
-const stop = tool.onEvent((event) => {
-  if (event.method === 'AcmeCart.changed' && event.device === device) console.log('changed', JSON.stringify(event.params))
-})
-await tool.request('AcmeCart.enable', undefined, device)
-```
-
-- Enabling is by name. You can enable a domain before the device serves it.
-- The device is told only about the first tool to enable a domain and the last to disable it. So don't expect a fresh snapshot just because you enabled.
-- Disconnecting disables everything you enabled.
-- If the device disconnects and comes back with the same key, your enables still stand. If the **hub** restarts, connect and enable again.
-- Events are best effort. If you read too slowly, the hub drops events rather than queue them without limit.
-
-## Send events to a device
-
-Send an event with `device`. A native module that subscribed to that name receives it. JavaScript domains can't listen.
-
-<!-- snippet: docs/examples/tool/client.ts -->
-```ts
-    /** Sends an event to a device. Native modules there can subscribe to it. */
-    emit(method: string, params: unknown, device: string) {
-      send({ method, params, device })
-    },
-```
-
-## Serve requests from devices
-
-Claim a domain with `Hub.registerDomain` and `{ "name": "AcmeCatalog" }`. Requests that devices make to it arrive with `device` set. Reply with the same `id` within 10 seconds.
-
-From [`catalog-tool.ts`](examples/tool/catalog-tool.ts):
-
-<!-- snippet: docs/examples/tool/catalog-tool.ts -->
-```ts
-await tool.serve('AcmeCatalog', (request) => {
-  // `request.device` says which device is asking.
-  const { sku } = request.params as { sku: string }
-  console.log(`lookup ${sku} for ${request.device}`)
-  return { sku, price: prices[sku] ?? null }
-})
-```
-
-A name belongs to one tool at a time, until that tool disconnects. The reserved names and a name another tool holds are refused with `InvalidParams`. If no tool serves a domain, the device's request fails with `TargetUnavailable`.
+| `Hub.hello` | `{ name }`, to name your tool in the hub's log. Optional. | `{}` |
+| `Hub.listDevices` | none | an array of devices |
+| `Hub.registerDomain` | `{ name }` | `{}` |
+| `Hub.time` | none | `{ now }`, in milliseconds since 1970 |
 
 ## Receive bytes
 
-Large or binary data travels on **channels**, beside the JSON. A reply lists channel ids in `channels`, and its payload points at one by position: `{ "channel": 0 }` means `channels[0]`.
+Binary data travels on **channels**, beside the JSON. A reply lists channel ids in `channels`, and its payload points at one by position: `{ "channel": 0 }` means `channels[0]`.
 
 With the link library, accept each channel as the message arrives:
 
@@ -255,26 +242,26 @@ export async function readChannel(channel: LinkChannel): Promise<Uint8Array> {
 }
 ```
 
-### Closing a channel
+### Close channels
 
-- **A blob** (bytes a handler attached to its reply) arrives already stopped in your direction. Its `writable` errors with `stopped` and `writable.close()` rejects. **Don't close it**; reading it to the end is all you do. In this version, every channel from a device is a blob.
-- **Any other channel that you only read:** close its `writable`, or the channel stays open and keeps its slot.
+- **A blob** (bytes a handler attached to its reply) arrives already stopped in your direction. Read it to the end and **don't close its `writable`**: `close()` rejects. Every channel from a device is a blob.
+- **Any other channel you only read:** close its `writable`, or it stays open and keeps its slot.
 - **A channel you don't want:** call `abort()`.
 
-### Limits
+### Channel limits
 
 | Limit | What happens |
 |---|---|
-| 64 open channels per side on one connection | All devices share the 64 channels the hub can open toward your tool. A reply that needs one more waits up to 20 seconds, then fails with `TargetUnavailable`. |
+| 64 open channels per side on one connection | All devices share your 64. A reply that needs one more waits up to 20 seconds, then fails with `TargetUnavailable`. |
 | 30 seconds to accept a channel | It's reset. |
-| 60 seconds without reading, while the sender waits on you | The channel is reset as `stalled`. A breakpoint in your tool can do this. |
-| Text has no flow control | The hub holds a limited amount of unread JSON for you, then drops events and fails replies with `Internal`. Keep reading. |
+| 60 seconds without reading while the sender waits | It's reset as `stalled`. A breakpoint in your tool can do this. |
+| Text has no flow control | The hub holds a limited amount of unread JSON, then drops events and fails replies with `Internal`. Keep reading. |
 
 If the device disconnects, its channels fail on your side.
 
 ### Binary frame format
 
-You only need this without the link library. Each binary frame is `[type: 1 byte][channel number: 4 bytes, big-endian][payload]`.
+You need this only without the link library. Each binary frame is `[type: 1 byte][channel number: 4 bytes, big-endian][payload]`.
 
 | Type | Name | Payload | Meaning |
 |---|---|---|---|
@@ -285,22 +272,11 @@ You only need this without the link library. Each binary frame is `[type: 1 byte
 | 5 | `CREDIT` | 4 bytes, big-endian | How many more bytes the other side may send. |
 | 6 | `RESET` | 1 byte: 1 aborted, 2 stalled, 3 not accepted, 4 invalid | The channel failed. The connection stays up. |
 
-- The hub numbers its channels with even numbers; a tool uses odd ones. Numbers aren't reused on a connection.
-- Each direction may have 4 MiB outstanding. Send `CREDIT` for the bytes you have consumed.
+- The hub's channel numbers are even; yours are odd. Numbers aren't reused on a connection.
+- Each direction may have 4 MiB outstanding. Send `CREDIT` for the bytes you've consumed.
 - A channel is finished, and its slot free, when both directions have ended. **After a blob's `STOP`, send your `END`.**
-- JSON and channel data share one socket. If you send large data yourself, don't let it queue ahead of your JSON.
+- JSON and channel data share one socket. If you send large data, don't let it queue ahead of your JSON.
 
-## Hub methods
+## Not included
 
-Send these without `device`.
-
-| Method | Params | Result |
-|---|---|---|
-| `Hub.hello` | `{ name }` | `{}` |
-| `Hub.listDevices` | none | `DeviceInfo[]` |
-| `Hub.registerDomain` | `{ name }` | `{}` |
-| `Hub.time` | none | `{ now }`, in milliseconds since 1970 |
-
-## What isn't there
-
-No `Log` or `Screenshot` domain is built in, and `Network` and `ViewTree` are only reserved names. There's no Chrome DevTools Protocol and no JavaScript debugger.
+There's no Chrome DevTools Protocol and no JavaScript debugger.

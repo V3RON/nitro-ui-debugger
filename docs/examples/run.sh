@@ -4,7 +4,7 @@
 #   - snippets match their files, and relative links resolve
 #   - the TypeScript examples: type check with TypeScript 5.9.3, then against a real hub
 #   - the C++ example: against a copy of nitro_debug.h, then run on the debugger's core
-#   - the ThirdPartySample files the native guide quotes, with the sample's own checks
+#   - the ThirdPartySample files the library guide quotes, with the sample's own checks
 set -euo pipefail
 
 examples="$(cd "$(dirname "$0")" && pwd)"
