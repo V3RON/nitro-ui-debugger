@@ -46,3 +46,8 @@ Accepted in review T10a-r1.
 - The root `workspaces` gains `apps/*/Modules/*`. The CLI resolves `nitro-core` from each module's folder, and Bun installs a package's dependencies only for workspace members. This mirrors what the CLI's module scaffold does for an app.
 - The sample's domain is `Sample`, with no vendor prefix (`SPEC-GAP`). Real third-party modules use one (for example `MMKVStorage`); T11 says so in the third-party guide.
 - The Android initializer returns at once unless the app is debuggable, as §9 prescribes for ours.
+
+## D-14 (user decision, 2026-12-07): `Hub.broadcast` dropped; emulator latency kept; v1 is workspace-only
+- `Hub.broadcast` is gone from SPEC §5.3 and §8.1 and from `packages/protocol`. The spec never said who sends it or with what params, and the hub never sent it. A tool can send any event to one device, and `subscribe` receives it. The `subscribe` comment in `nitro_debug.h` (and the sample's vendored copy) no longer names it; no declaration changed, so the ABI is the same. The core's tests still use the name as an arbitrary event.
+- Android emulator latency stays a known limit in v1: about 47 ms for back-to-back requests through `adb reverse`, about 2 ms dialing `10.0.2.2` (orchestrator's measurement). No spec change.
+- D-1 is closed: v1 is used from this repository. `packages/link` and `packages/protocol` stay private workspace packages; nothing is publishable to npm yet. Publishing is later work.

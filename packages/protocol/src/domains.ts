@@ -160,8 +160,6 @@ export type EventMap = {
   'Device.domainRemoved': DomainRemovedParams
   'Target.created': TargetCreatedParams
   'Target.destroyed': TargetDestroyedParams
-  // SPEC-GAP: §5.3 gives `Hub.broadcast` no params shape.
-  'Hub.broadcast': unknown
   'Hub.hello': HubHelloParams
   'Hub.deviceAdded': DeviceInfo
   'Hub.deviceRemoved': DeviceRemovedParams

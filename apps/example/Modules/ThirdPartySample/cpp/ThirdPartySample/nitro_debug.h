@@ -92,7 +92,7 @@ typedef struct nd_api_v1 {
   /* Send the event `<domain>.<event>` to tools. `params_json` may be NULL. */
   void (*emit)(const char* domain, const char* event, const char* params_json);
 
-  /* Listen for an event from the hub, e.g. "Hub.broadcast". Returns a
+  /* Listen for an event sent to this device, e.g. one a tool sends. Returns a
    * subscription id greater than 0, or -1 if the arguments are invalid, which
    * includes an event not of the form `<Domain>.<event>`. */
   int (*subscribe)(const char* event, nd_listener_fn listener, void* user);

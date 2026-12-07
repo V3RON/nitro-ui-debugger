@@ -39,7 +39,6 @@ const messages = [
   } satisfies TypedEvent<'Device.domainAdded'>,
   { method: 'Device.domainRemoved', params: { name: 'AppState' } } satisfies TypedEvent<'Device.domainRemoved'>,
   { method: 'Target.destroyed', params: { target: 'js', generation: 1 } } satisfies TypedEvent<'Target.destroyed'>,
-  { method: 'Hub.broadcast', params: { n: 1 } } satisfies TypedEvent<'Hub.broadcast'>,
   { id: 1, method: 'Hub.hello', params: { name: 'cli' } } satisfies TypedRequest<'Hub.hello'>,
   { id: 2, method: 'Hub.time' } satisfies TypedRequest<'Hub.time'>,
   { id: 2, result: { now: 0 } } satisfies TypedResponse<'Hub.time'>,

@@ -144,7 +144,7 @@ type ErrorCode = 'TargetUnavailable' | 'MethodNotFound' | 'InvalidParams' | 'Tim
 |---|---|---|
 | `Device` | native core | `hello` (event, first message after connect) [S-3]; `state` [S-3] |
 | `Target` | native core | `created` / `destroyed` events `{ target: "js", generation }` [S-5]; no domain list |
-| `Hub` | hub | `broadcast` event [S-11]; `time` [S-11]; `listDevices`, `deviceAdded`/`Removed`, `registerDomain` (tools) [design] |
+| `Hub` | hub | `time` [S-11]; `listDevices`, `deviceAdded`/`Removed`, `registerDomain` (tools) [design] |
 | `Log`, `Screenshot` | native core | [design]. The only other domains in v1 (§12.6). `Network` and `ViewTree` are reserved names with nothing defined; they come after v1. |
 
 Third-party domains: `[A-Z][A-Za-z0-9]*` with a vendor prefix (`MMKVStorage`). The names above are reserved. Registering a name twice fails: `register_domain` returns -1 [design; the spike returned 0 for first registrations, S-9].
@@ -424,7 +424,7 @@ Full header: [`nitro_debug.h`](spikes/SpikeApp/Modules/SpikeDebug/cpp/SpikeDebug
 
 - **serve** (`ThirdParty.ping`, `.echo`);
 - **emit** (`ThirdParty.gotBroadcast`);
-- **subscribe** (`Hub.broadcast`);
+- **subscribe** (an event sent to the device; the spike used `Hub.broadcast`, which v1 doesn't define, D-14);
 - **call another module on the same device without the network** (`ThirdParty.callLocal` → `HardParty.whoami`);
 - **call the hub** (`ThirdParty.callHub` → `Hub.time`).
 
