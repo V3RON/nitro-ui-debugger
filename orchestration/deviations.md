@@ -16,3 +16,6 @@ Every native translation unit of the core is wrapped in `#if NITRO_DEBUGGER_ENAB
 
 ## D-5 (T0): example app wiring
 `apps/example` (create-nitro-ui 0.4.0) depends on `nitro-ui-debugger: workspace:*` and lists `node_modules/nitro-ui-debugger` in `app.json` `modules`. Bun workspaces are declared once at the root (`packages/*`, `apps/*`). The CLI's wrapper for the debugger is `.nitro/native/app-nitrodebugger`.
+
+## D-6 (T2): payloads the spec left open
+T2 filled the payloads §5.3 and §7.5 don't define (listed in SPEC Appendix C.1). `Log.entry` and `Screenshot.capture` shapes accepted by the user on 2026-12-07, together with the rule that v1 defines no domains besides `Device`, `Target`, `Hub`, `Log` and `Screenshot`. The `Hub.*` shapes fill silences in the tool protocol; flagged to the user, not yet confirmed. `deviceKey` is exported from `nitro-ui-debugger-protocol/device-key`, not the main entry, because it needs `node:crypto` and the main entry must load in the app's JS runtime.

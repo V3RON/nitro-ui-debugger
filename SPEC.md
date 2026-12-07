@@ -588,3 +588,8 @@ Code and how to rerun: [`spikes/link/README.md`](spikes/link/README.md). Raw out
 - **Packaging:** NitroUI packages are peerDependencies (§3).
 - **v1 domains:** `Device`, `Target`, `Log`, `Screenshot` (§12).
 
+
+### C.1 Clarifications during the build
+
+- **Protocol payloads the spec left open (T2, D-6):** `Hub.time` → `{ now }` (ms since the epoch); `Hub.deviceAdded` → the device info, `Hub.deviceRemoved` → `{ deviceKey }`; `Hub.listDevices` `targets` → `{ target: "js", generation, domains }[]`; `Log.entry` → `{ level, message, timestamp }` with levels `trace`, `debug`, `log`, `info`, `warn`, `error`; `Screenshot.capture` → `{ image: { channel }, format: "png", width, height }`; `Device.state` is an open object.
+- **Envelope validation (T2):** ids are safe integers; a field of another message kind is refused, except `result: null` next to an `error`, which counts as absent. A refused message keeps its `id` so the hub can answer it. A `Device.hello` whose `protocol` differs is a version mismatch (4001) whatever its `link` holds. Domain names in `hello` are unique.
