@@ -1,0 +1,22 @@
+{
+  "environment": "bare",
+  "cxxNamespace": [
+    "app",
+    "thirdpartysample"
+  ],
+  "apple": {
+    "moduleName": "ThirdPartySample"
+  },
+  "android": {
+    "namespace": [
+      "app",
+      "thirdpartysample"
+    ],
+    "cxxLibName": "ThirdPartySample"
+  },
+  "ignorePaths": [
+    "**/node_modules",
+    "**/.build",
+    "**/.swiftpm"
+  ]
+}
