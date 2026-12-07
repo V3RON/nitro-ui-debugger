@@ -4,7 +4,7 @@ Last update: 2026-12-07. **Orchestration running.** Repo: https://github.com/V3R
 
 ## Next step
 
-Wave 1: T1 ‖ T2 ‖ T3 delegated. Wait for reports, then review each (ORCHESTRATION §7).
+Wave 1: delegate T1 ‖ T2 ‖ T3 (briefs ready in `briefs/`). Delegation from the original thread failed: its folder (the scratch root) isn't a git repo, so `delegate_task` worktrees can't be made. The repo is registered as T3 project `nitro-ui-debugger`; the orchestrator must run in a thread of that project. Then: `orchestrator_capabilities`, three `delegate_task` calls per ORCHESTRATION §2, record thread links here.
 
 ## Tasks
 
