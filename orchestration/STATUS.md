@@ -20,7 +20,7 @@ Wave 2: T1, T2, T3 merged (wire + ABI frozen). Wave 2 done: T1–T4, T7, T8 merg
 | T7 | done | main | `wave2-T7-r0`, fixer `wave2-T7-r1fix`; reviewers `rev-T7-r1`, `rev-T7-r2` | 2 | PASS r2 (reviews/T7-r2.md); merged. `sendBlob` throws until wired to T4 (BlobSinkWiring.cpp, 3 steps); at wiring also: guard empty `abort` in `~ReplyChannels`, use `Request::connection` in the reconnect test, size check before opening channels (r2 nits). Old NitroDebugger placeholder → T5 |
 | T8 | done | main | `wave2-T8-r0`, fixer `wave2-T8-r1fix`; reviewers `rev-T8-r1`, `rev-T8-r2` | 2 | PASS r2 (reviews/T8-r2.md); orchestrator fixed late disable on a moved key; merged |
 | T9 | blocked (T5–T8) | | | | |
-| T10a | implementing | task/T10a-sample | `wave3-T10a-r0` | 0 | brief: briefs/T10a.md; third-party sample module pulled forward (user, 2026-12-07); no native builds; orchestrator runs its iOS device check after T5 |
+| T10a | in review | task/T10a-sample | `wave3-T10a-r0`; reviewer `rev-T10a-r1` | 1 | report in (a7b3b87); host tests green; at merge add `apps/*/Modules/*` to root workspaces; device check (iOS + Android) by orchestrator after T6 frees the device |
 | T10 | blocked (T9); sample module comes from T10a | | | | |
 | T11 | blocked (T8 / T10) | | | | |
 
