@@ -3,6 +3,7 @@
 
 #include <chrono>
 #include <cstddef>
+#include <cstdint>
 #include <functional>
 #include <optional>
 #include <string>
@@ -50,7 +51,10 @@ struct Request {
   std::string method;
   /** Raw JSON; `null` when the request had no params. */
   std::string params;
+  /** Channels the sender opened, to accept with `Core::acceptChannel`. */
   std::vector<std::string> channels;
+  /** The socket the request came from; 0 for a `call` made on this device. */
+  uint64_t connection = 0;
 };
 
 /** Answers one request. Safe from any thread; only the first call counts. */
