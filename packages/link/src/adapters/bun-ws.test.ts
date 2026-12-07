@@ -101,13 +101,35 @@ describe("bun adapters: acknowledgement", () => {
     void transport.writeBinary(new Uint8Array(10));
     void transport.writeBinary(new Uint8Array(10));
 
+    // A count never pinged acknowledges nothing; the unmatched pong only asks again.
+    pong("20");
+    expect(transport.unsentBytes).toBe(20);
     // Bun's own keepalive pings are empty, and so are their pongs.
     pong("");
-    pong("20");
     pong("junk");
 
     expect(transport.unsentBytes).toBe(20);
-    expect(pings).toEqual(["10"]);
+    // Each unmatched pong asks again, with the current count.
+    expect(pings).toEqual(["10", "20", "20", "20"]);
+  });
+
+  it("asks again when the peer answers only a newer ping, and accepts the late answer too", () => {
+    const { transport, pings, pong } = fakeSocket();
+    let pongs = 0;
+    transport.onPong(() => (pongs += 1));
+    void transport.writeBinary(new Uint8Array(10));
+    void transport.writeBinary(new Uint8Array(10));
+
+    // The peer answered a heartbeat but never our probe "10".
+    expect(transport.heartbeat()).toBe(true);
+    pong("hb");
+    expect(pings).toEqual(["10", "hb", "20"]);
+    pong("20");
+    expect(transport.unsentBytes).toBe(0);
+    // A late answer to the old probe changes nothing.
+    pong("10");
+    expect(transport.unsentBytes).toBe(0);
+    expect(pongs).toBe(3);
   });
 
   it("pings again on drain when the socket refused the ping", () => {

@@ -20,6 +20,7 @@ abstract class AckTransport implements UplinkTransportConnection {
   readonly #closeListeners = new Set<() => void>();
   readonly #errorListeners = new Set<(error: Error) => void>();
   readonly #sentListeners = new Set<() => void>();
+  readonly #pongListeners = new Set<() => void>();
   // why: the peer may write before this end has been handed to whoever reads it.
   readonly #pendingText: string[] = [];
   readonly #pendingBinary: Uint8Array[] = [];
@@ -28,6 +29,8 @@ abstract class AckTransport implements UplinkTransportConnection {
   #sent = 0;
   #acked = 0;
   #probe: number | undefined;
+  /** counts pinged and not yet acknowledged; a re-asked probe leaves its older ping here */
+  readonly #outstanding = new Set<number>();
   #closed = false;
 
   /** hands one message to the socket; false if the socket did not take it */
@@ -72,6 +75,16 @@ abstract class AckTransport implements UplinkTransportConnection {
     return subscribeListener(this.#sentListeners, listener);
   }
 
+  /** Every pong the peer sends, acknowledgement or not: proof the peer is alive (§5.1 heartbeat). */
+  onPong(listener: () => void): () => void {
+    return subscribeListener(this.#pongListeners, listener);
+  }
+
+  /** Sends a liveness ping (payload "hb", never a count); false if the socket did not take it. */
+  heartbeat(): boolean {
+    return !this.#closed && this.ping("hb");
+  }
+
   /** resolves once the peer has acknowledged the message, or the connection closed */
   write(contents: string): Promise<void> {
     return this.#write(contents, Buffer.byteLength(contents));
@@ -100,15 +113,26 @@ abstract class AckTransport implements UplinkTransportConnection {
   protected sendProbe(): void {
     if (this.#closed || this.#probe !== undefined || this.#sent === this.#acked) return;
     this.#probe = this.#sent;
-    if (!this.ping(String(this.#sent))) this.#probe = undefined;
+    if (this.ping(String(this.#sent))) this.#outstanding.add(this.#sent);
+    else this.#probe = undefined;
   }
 
   protected handlePong(payload: string): void {
-    // why: only the answer to our own ping counts. Bun's server sends empty keepalive pings, and a
-    // peer may send pongs nobody asked for.
-    if (this.#probe === undefined || payload !== String(this.#probe)) return;
-    this.#acked = this.#probe;
+    for (const listener of this.#pongListeners) listener();
+    if (this.#probe === undefined) return;
+    // why: only a count we sent and the peer hasn't acknowledged counts. Bun's server sends empty
+    // keepalive pings, and a peer may send pongs nobody asked for.
+    const count = /^\d+$/.test(payload) ? Number(payload) : NaN;
+    if (!this.#outstanding.has(count)) {
+      // why: a peer may answer only the newest of several pings (RFC 6455 §5.5.3). A pong for
+      // something newer than our probe means our probe's answer may never come: ask again.
+      this.#probe = undefined;
+      this.sendProbe();
+      return;
+    }
+    this.#acked = count;
     this.#probe = undefined;
+    for (const pinged of this.#outstanding) if (pinged <= count) this.#outstanding.delete(pinged);
     while (this.#waiting[0] !== undefined && this.#waiting[0].end <= this.#acked) {
       this.#waiting.shift()?.resolve();
     }

@@ -1,7 +1,7 @@
 // Public entry: the link, its channels and the wire envelope. Runs anywhere with WHATWG streams.
 // The Bun adapters are in "nitro-ui-debugger-link/bun".
-// SPEC-GAP: `hello` carries a link version (`link: 1`, SPEC §5.4), but no package is named as its
-// owner. simlock has no such constant, so none is exported here; the protocol package or the hub holds it.
+// The link version that `hello` carries (`link: 1`, SPEC §5.4) is `LINK_VERSION` in
+// nitro-ui-debugger-protocol, which also checks it.
 export {
   createLink,
   LinkChannelError,
