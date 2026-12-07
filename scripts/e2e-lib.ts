@@ -602,7 +602,10 @@ export async function machOFiles(appBundle: string): Promise<string[]> {
 export async function unzipApk(apk: string): Promise<string> {
   const directory = `${apk}.contents`
   rmSync(directory, { recursive: true, force: true })
-  await run(['unzip', '-q', apk, '-d', directory])
+  // R8 gives resources names that differ only in case, which overwrite each other on macOS (-o). The extra
+  // file holds every entry's bytes, so a search of the directory still covers all of them.
+  await run(['unzip', '-qo', apk, '-d', directory])
+  await run(['sh', '-c', 'unzip -p "$1" > "$2"', 'sh', apk, join(directory, 'all-entries.bin')])
   defer(`delete ${relative(repo, directory)}`, () => rmSync(directory, { recursive: true, force: true }))
   return directory
 }
@@ -620,7 +623,10 @@ export const debuggerSymbols: [what: string, pattern: RegExp][] = [
 ]
 
 export function debuggerSymbolsIn(listing: string): string[] {
-  const lines = listing.split('\n')
+  // The empty HybridObject keeps a `shared_ptr<JsSession>` member in Release, so the standard library's
+  // destructor for it is emitted there. It names the class without holding any of its code.
+  const emptyMember = /std::__\w+::shared_ptr<nitrodebugger::JsSession>::~shared_ptr/
+  const lines = listing.split('\n').filter((line) => !emptyMember.test(line))
   return debuggerSymbols.flatMap(([what, pattern]) => {
     const line = lines.find((candidate) => pattern.test(candidate))
     return line === undefined ? [] : [`${what} (${line.trim().slice(0, 120)})`]

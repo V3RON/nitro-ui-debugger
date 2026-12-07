@@ -71,8 +71,14 @@ const appMarker = 'Edit src/App.tsx to get started'
 const savedURL = `ws://localhost:${hubPort}/device`
 const unstripped = join(cache, 'android-release-unstripped.so')
 
+let listening: { connections: number } | undefined
+
 /** Counts TCP connections to the hub's port, in place of a hub. */
 function hubPortListener() {
+  if (listening) {
+    listening.connections = 0
+    return listening
+  }
   const seen = { connections: 0 }
   const server = Bun.listen({
     hostname: '::',
@@ -86,7 +92,7 @@ function hubPortListener() {
     },
   })
   defer('close the listener on the hub port', () => server.stop(true))
-  return seen
+  return (listening = seen)
 }
 
 async function checkSymbols(platform: string, files: string[], debugFiles: string[] | undefined, isAndroid: boolean) {

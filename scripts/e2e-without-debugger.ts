@@ -5,11 +5,12 @@
 //   bun scripts/e2e-without-debugger.ts [--ios | --android] [--skip-build] [--avd Pixel_8]
 //
 // For the run only it takes the debugger out of apps/example: from `app.json` `modules` and `package.json`
-// (the CLI links direct dependencies too), and with it the bundler plugin and the fixture, which an app without
-// the debugger has no use for. The three files are put back at the end; copies are kept in
+// (the CLI links every direct dependency with a native module, listed or not), then `bun install`, and with it
+// the bundler plugin and the fixture, which an app without the debugger has no use for. At the end the files and
+// bun.lock are put back and `bun install --frozen-lockfile` confirms it; copies are kept in
 // apps/example/.nitro/e2e/without-debugger should the run be killed.
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
-import { join } from 'node:path'
+import { join, relative } from 'node:path'
 import { parseArgs } from 'node:util'
 
 import {
@@ -35,8 +36,10 @@ import {
   isAlive,
   launchIOS,
   listeners,
+  log,
   machOFiles,
   main,
+  repo,
   requireArtifact,
   requireFreePorts,
   run,
@@ -63,21 +66,29 @@ const jsMarkers = ['DeviceCheck.echo', '__nitroUIDebuggerSession', 'the debugger
 /** What the module logs when it finds the debugger; the control for reading the logs. */
 const registered = 'registered the Sample domain with the debugger'
 
-function removeDebugger(): void {
+async function removeDebugger(): Promise<void> {
   const backups = join(cache, 'without-debugger')
   mkdirSync(backups, { recursive: true })
+  // Clean-ups run last first: the files go back, then the install and the generated wrappers follow them.
+  defer('regenerate the native wrappers', () => run(['bunx', 'nitro-ui', 'prepare'], { cwd: app }))
+  defer('bun install --frozen-lockfile', () => run(['bun', 'install', '--frozen-lockfile'], { cwd: repo }))
+  /** Puts `path` back at the end as it is now. */
+  const keep = (path: string) => {
+    const original = readFileSync(path, 'utf8')
+    const name = relative(repo, path)
+    writeFileSync(join(backups, name.replaceAll('/', '_')), original)
+    defer(`put ${name} back`, () => writeFileSync(path, original))
+    return original
+  }
   const edit = (file: string, change: (text: string) => string) => {
     const path = join(app, file)
-    const original = readFileSync(path, 'utf8')
-    writeFileSync(join(backups, file.replaceAll('/', '_')), original)
+    const original = keep(path)
     const changed = change(original)
     expect(changed !== original, `${file}: nothing to take out`)
-    defer(`put apps/example/${file} back`, () => writeFileSync(path, original))
     writeFileSync(path, changed)
   }
   const json = (value: unknown) => `${JSON.stringify(value, null, 2)}\n`
-  // Deferred first, so it runs after the files are back: the generated native wrappers match them again.
-  defer('regenerate the native wrappers', () => run(['bunx', 'nitro-ui', 'prepare'], { cwd: app }))
+  keep(join(repo, 'bun.lock'))
   edit('app.json', (text) => {
     const config = JSON.parse(text) as { modules: string[]; bundler?: unknown }
     config.modules = config.modules.filter((module) => module !== 'node_modules/nitro-ui-debugger')
@@ -90,6 +101,9 @@ function removeDebugger(): void {
     return json(manifest)
   })
   edit('src/index.tsx', (text) => text.replace(/^if \(__DEV__\) require\('\.\/debug\/fixture'\)\n/m, ''))
+  await run(['bun', 'install'], { cwd: repo })
+  const linked = join(app, 'node_modules/nitro-ui-debugger')
+  log(`bun install ran without the dependency; ${relative(repo, linked)} ${existsSync(linked) ? 'is still' : 'is not'} there`)
 }
 
 async function checkBuild(platform: string, files: string[], directory: string, sample: string, isAndroid: boolean) {
@@ -207,7 +221,7 @@ await main(async () => {
 
   section('setup')
   const sim = ios ? await createSimulator('Debug-E2E-A') : undefined
-  removeDebugger()
+  await removeDebugger()
   const iosBare = !sim
     ? ''
     : flags['skip-build']

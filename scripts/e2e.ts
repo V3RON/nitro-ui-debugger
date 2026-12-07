@@ -105,7 +105,9 @@ async function connected(targets: Target[], timeoutMs = 120_000): Promise<Device
 async function subprocess(command: string[], env: Record<string, string> = {}): Promise<string> {
   const { code, stdout, stderr } = await sh(command, { env })
   for (const line of `${stdout}${stderr}`.trimEnd().split('\n')) console.log(`    | ${line.slice(0, 220)}`)
-  const reason = `${stderr}\n${stdout}`.split('\n').find((line) => /FAIL|check failed|^error:|timed out/.test(line))
+  // Bun prints the throwing source line above the error, so take the `error:` line before anything like it.
+  const lines = `${stderr}\n${stdout}`.split('\n')
+  const reason = lines.find((line) => line.startsWith('error:')) ?? lines.find((line) => /FAIL|timed out/.test(line))
   expect(code === 0, reason?.trim() ?? `${command.join(' ')} exited ${code}`)
   return stdout
 }
