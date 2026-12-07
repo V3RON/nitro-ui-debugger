@@ -4,7 +4,7 @@ Last update: 2026-12-07. **Orchestration running.** Repo: https://github.com/V3R
 
 ## Next step
 
-T1, T2 merged. T3 fix round 1 and T8 running in parallel. After T3 merges (wire + ABI freeze): T4 and T7 (briefs to write).
+T1, T2 merged. T3 in review round 2; T8 implementing. When T3 passes and merges (wire + ABI freeze): delegate T4 ‖ T7 (briefs ready: briefs/T4.md, briefs/T7.md). At the T4/T7 merges, wire T7's `BlobSink` to T4's blob helper. At the T7/T8 merges, make sure the agent's config placeholder token matches the plugin's (T7 brief says `__NITRO_DEBUGGER_CONFIG__`; T8 picks its own).
 
 ## Tasks
 
@@ -37,6 +37,7 @@ T1, T2 merged. T3 fix round 1 and T8 running in parallel. After T3 merges (wire 
 - **Device receiving is native-first;** JS gets a subset (SPEC §6.4).
 - **Third-party modules bind optionally** through `dlsym` and the C ABI (SPEC §8).
 - **Domains in v1 (user, 2026-12-07):** define only the foundation domains: `Device`, `Target`, `Hub`, plus `Log` and `Screenshot` for T9's end-to-end proof. Nothing else (no `Network`, `ViewTree` or extra built-ins); those names stay reserved only. T2's `Log.entry` / `Screenshot.capture` shapes accepted.
+- **JS `sendBlob` (user, 2026-12-07, D-9):** only inside a JS handler; returns the channel index for the reply.
 - **Models:** implementer Sonnet 5.5 at effort high; reviewer Opus 5.5 at effort high.
 
 ## Open questions for the user

@@ -302,12 +302,13 @@ The plugin injects the agent at the top of the app's entry (§7). Per runtime, t
 | Socket, identity, `hello`, reconnects | ✅ | ❌ |
 | Serve a domain (JSON in, JSON out) | ✅ | ✅ `registerDomain(name, handler)`; dropped on reload [S-6] |
 | Emit events | ✅ | ✅ `emit(domain, event, json)` [design] |
-| Send binary | ✅ channels | ✅ `sendBlob(ArrayBuffer)`: native copies it, then sends [S-6] |
+| Send binary | ✅ channels | ✅ `sendBlob(ArrayBuffer): number`, only inside a JS domain handler: native copies the bytes, opens a channel for that reply and returns its index for the reply JSON (`{ "channel": <index> }`); the core lists it in the response's `channels[]`. Outside a handler it throws [S-6; reply-only form decided 2026-12-07, D-9] |
 | Read binary, accept channels, credits | ✅ | ❌ |
 
 - JS handlers are Nitro `Callback`s. The core calls them from the socket thread with `callAsync`, which hops to the JS thread through Nitro's `Dispatcher` and returns a `Promise` ([src] `NitroModules/Callback.hpp:104,172-195`). Of 310 round trips, all but three took ≤ 13 ms. One took 98 ms; the other two waited out the 3 s JS block in [S-14] [S-6].
 - In v1 a JS handler returns its JSON string synchronously, which is what the spike ran [S-6]. Handlers that return a `Promise<string>` are [untested]: Nitro would see a JS callback returning a promise, a nested `Promise<Promise<string>>`.
 - If the runtime is gone, `callAsync` returns a rejected promise instead of throwing ([src] `Callback.hpp:173-177`) [untested at runtime].
+- **Blobs belong to a reply** (D-9): a device opens channels only in reply to a tool's request (§5.5), so `sendBlob` is valid only while a JS handler runs, and its channel goes out with that handler's response.
 - **Blobs are copied when JS hands them over**, so a transfer can finish after its runtime is gone. A 256 KiB blob arrived with a matching checksum in each of the 3 generations, on both platforms [S-6].
 
 ### 6.5 Threads
@@ -600,3 +601,4 @@ Code and how to rerun: [`spikes/link/README.md`](spikes/link/README.md). Raw out
 - **Protocol payloads the spec left open (T2, D-6; accepted by the user):** `Hub.time` → `{ now }` (ms since the epoch); `Hub.deviceAdded` → the device info, `Hub.deviceRemoved` → `{ deviceKey }`; `Hub.listDevices` `targets` → `{ target: "js", generation, domains }[]` (the hub assembles `domains` from the announcements); `Log.entry` → `{ level, message, timestamp }` with levels `trace`, `debug`, `log`, `info`, `warn`, `error`; `Screenshot.capture` → `{ image: { channel }, format: "png", width, height }`; `Device.state` is an open object.
 - **Envelope validation (T2):** ids are safe integers; a field of another message kind is refused, except `result: null` next to an `error`, which counts as absent. A refused message keeps its `id` so the hub can answer it. A `Device.hello` whose `protocol` differs is a version mismatch (4001) whatever its `link` holds. Domain names in `hello` are unique.
 - **C ABI contract details (T3):** `reply`'s error text may start with `<Code>: ` to pick the error code (otherwise `Internal`); `on_result`'s `error_message` is always `<Code>: <text>`. A `call` to a domain on this device needs no connection; any other `call` while disconnected fails at once (§8.1 "Delivery"). C ABI domains are version 1. The core answers `<Domain>.enable`/`disable` itself; handlers never see them.
+- **JS `sendBlob` (D-9, user decision):** only inside a JS domain handler; returns the channel index for the reply; throws elsewhere (§6.4).
