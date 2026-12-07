@@ -1,0 +1,22 @@
+{
+  "environment": "bare",
+  "cxxNamespace": [
+    "app",
+    "sampleswiftkotlin"
+  ],
+  "apple": {
+    "moduleName": "SampleSwiftKotlin"
+  },
+  "android": {
+    "namespace": [
+      "app",
+      "sampleswiftkotlin"
+    ],
+    "cxxLibName": "SampleSwiftKotlin"
+  },
+  "ignorePaths": [
+    "**/node_modules",
+    "**/.build",
+    "**/.swiftpm"
+  ]
+}

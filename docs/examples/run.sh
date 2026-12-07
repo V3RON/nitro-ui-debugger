@@ -4,7 +4,7 @@
 #   - snippets match their files, and relative links resolve
 #   - the TypeScript examples: type check with TypeScript 5.9.3, then against a real hub
 #   - the C++ example: against a copy of nitro_debug.h, then run on the debugger's core
-#   - the ThirdPartySample files the library guide quotes, with the sample's own checks
+#   - the sample libraries the library guide quotes, with their own checks (the JS one is checked above)
 set -euo pipefail
 
 examples="$(cd "$(dirname "$0")" && pwd)"
@@ -57,5 +57,8 @@ for pid in "${pids[@]}"; do wait "$pid"; done
 
 echo "== ThirdPartySample"
 bash "$repo/apps/example/Modules/ThirdPartySample/test/run.sh"
+
+echo "== SampleSwiftKotlin"
+bash "$repo/apps/example/Modules/SampleSwiftKotlin/test/run.sh"
 
 echo "All docs checks passed."

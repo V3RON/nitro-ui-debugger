@@ -1,0 +1,13 @@
+{
+  "name": "app-samplejs",
+  "version": "0.0.0",
+  "private": true,
+  "license": "MIT",
+  "type": "module",
+  "exports": {
+    "./debug": "./src/debug.ts"
+  },
+  "peerDependencies": {
+    "nitro-ui-debugger": "workspace:*"
+  }
+}

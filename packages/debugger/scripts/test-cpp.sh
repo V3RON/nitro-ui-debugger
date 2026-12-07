@@ -18,6 +18,8 @@ cxxflags=(-std=c++20 -Wall -Wextra -Werror "${includes[@]}" -DND_LINK_FIXTURES="
 link=(-pthread)
 # The JS session without its JSI half (HybridDebugSession.cpp), which needs Nitro's headers.
 session=("$package"/cpp/session/BlobSinkWiring.cpp "$package"/cpp/session/JsSession.cpp)
+# What the Swift and Kotlin APIs share.
+api=("$package"/cpp/api/NativeApi.cpp)
 # Linux exports an executable's symbols to dlsym only on request.
 if [[ "$(uname)" == Linux ]]; then link+=(-rdynamic -ldl); fi
 
@@ -36,7 +38,7 @@ run() {
   echo "== $name"
   local pids=()
   local source
-  for source in "$package"/cpp/core/*.cpp "$package"/cpp/link/*.cpp "${session[@]}" \
+  for source in "$package"/cpp/core/*.cpp "$package"/cpp/link/*.cpp "${session[@]}" "${api[@]}" \
     "$tests"/*.cpp "$tests"/session/*.cpp "$tests"/link/*.cpp; do
     "$CXX" "${cxxflags[@]}" -g -O1 -DNITRO_DEBUGGER_ENABLED=1 "$@" -c "$source" -o "$out/$(basename "$source" .cpp).o" &
     pids+=($!)
@@ -46,7 +48,7 @@ run() {
   for pid in "${pids[@]}"; do wait "$pid"; done
   # The bridge is a program of its own: the same core, link and JS session, with its own main.
   local objects=()
-  for source in "$package"/cpp/core/*.cpp "$package"/cpp/link/*.cpp "${session[@]}"; do
+  for source in "$package"/cpp/core/*.cpp "$package"/cpp/link/*.cpp "${session[@]}" "${api[@]}"; do
     objects+=("$out/$(basename "$source" .cpp).o")
   done
   "$CXX" "${cxxflags[@]}" -g -O1 -DNITRO_DEBUGGER_ENABLED=1 "$@" "$tests/link/bridge/bridge_main.cpp" \
@@ -83,7 +85,7 @@ echo "yyjson symbols are prefixed"
 
 echo "== Release: nothing is compiled without DEBUG"
 mkdir -p "$build/release" "$build/debug"
-for source in "$package"/cpp/core/*.cpp "$package"/cpp/link/*.cpp "${session[@]}"; do
+for source in "$package"/cpp/core/*.cpp "$package"/cpp/link/*.cpp "${session[@]}" "${api[@]}"; do
   name="$(basename "$source" .cpp)"
   "$CXX" "${cxxflags[@]}" -O1 -DNDEBUG -c "$source" -o "$build/release/$name.o"
 done
@@ -93,6 +95,15 @@ if [[ -n "$(defined "$build"/release/*.o)" ]]; then
   exit 1
 fi
 echo "Release objects define no symbols"
+# The Swift API's C functions stay in Release and reach nothing.
+native=("$package/native-api/NitroDebuggerNative.cpp" -I"$package/native-api/include")
+"$CXX" "${cxxflags[@]}" -O1 -DDEBUG -c "${native[@]}" -o "$build/debug/native.o"
+"$CXX" "${cxxflags[@]}" -O1 -DNDEBUG -c "${native[@]}" -o "$build/release/native.o"
+if nm -u "$build/release/native.o" | c++filt | grep 'nitrodebugger::'; then
+  echo "the Release native API refers to the core"
+  exit 1
+fi
+echo "the Release native API refers to nothing in the core"
 # DEBUG alone turns the core on, which is how SwiftPM builds it; DEBUG=0 does not.
 for flag in -DDEBUG -DDEBUG=1 -DDEBUG=; do
   "$CXX" "${cxxflags[@]}" "$flag" -c "$package/cpp/core/CApi.cpp" -o "$build/debug/CApi.o"

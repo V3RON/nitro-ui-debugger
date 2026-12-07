@@ -15,7 +15,7 @@ import {
 const check = join(import.meta.dir, '../tools/check.ts')
 const UDID = 'FAKE-UDID'
 
-type Fault = 'no-domain' | 'wrong-echo' | 'later-is-synchronous' | 'keeps-ticking' | 'never-ticks'
+type Fault = 'no-domain' | 'wrong-echo' | 'later-is-synchronous' | 'keeps-ticking' | 'never-ticks' | 'no-error'
 
 async function fakeDevice(fixture: HubFixture, fault?: Fault, udid = UDID): Promise<void> {
   const device = await Client.connect(fixture.url('/device'))
@@ -44,7 +44,9 @@ async function fakeDevice(fixture: HubFixture, fault?: Fault, udid = UDID): Prom
     } else if (method === 'Sample.disable') {
       reply(id, {})
       if (fault !== 'keeps-ticking') clearInterval(timer)
-    }
+    } else if (fault !== 'no-error') {
+      device.send({ id, error: { code: 'MethodNotFound', message: `no method ${method}` } })
+    } else reply(id, {})
   }
   const domains = fault === 'no-domain' ? [] : [{ name: 'Sample', version: 1 }]
   device.send(helloMessage({ domains, simulatorUdid: udid, stableId: udid }))
@@ -89,6 +91,7 @@ describe('tools/check.ts', () => {
     ['later-is-synchronous', 'Sample.later'],
     ['never-ticks', 'ticks'],
     ['keeps-ticking', 'kept ticking'],
+    ['no-error', 'Sample.nope'],
   ]
   for (const [fault, message] of faults) {
     it(`fails on ${fault}`, async () => {

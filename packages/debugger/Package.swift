@@ -66,9 +66,16 @@ let package = Package(
       path: "\(generated)/apple/\(name)AppleCxx",
       cxxSettings: cxxSettings
     ),
+    // The C functions the Swift API (ios/NitroDebug.swift) calls, over the C++ in cpp/.
+    .target(
+      name: "\(name)Native",
+      dependencies: [.target(name: "\(name)Cxx")],
+      path: "native-api",
+      cxxSettings: cxxSettings + [.headerSearchPath("../cpp")]
+    ),
     .target(
       name: name,
-      dependencies: [.target(name: "\(name)AppleCxx")] + nitroDependencies,
+      dependencies: [.target(name: "\(name)AppleCxx"), .target(name: "\(name)Native")] + nitroDependencies,
       path: ".",
       exclude: excludes(in: ".", keeping: swiftSources),
       sources: swiftSources,

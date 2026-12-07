@@ -8,6 +8,8 @@
     "apps/example": {
       "name": "example",
       "dependencies": {
+        "app-samplejs": "workspace:*",
+        "app-sampleswiftkotlin": "workspace:*",
         "nitro-ui-cli": "0.4.0",
         "nitro-ui-core": "0.4.0",
         "nitro-ui-debugger": "workspace:*",
@@ -19,6 +21,23 @@
       "devDependencies": {
         "@types/react": "19.3.0",
         "typescript": "7.0.2",
+      },
+    },
+    "apps/example/Modules/SampleJs": {
+      "name": "app-samplejs",
+      "version": "0.0.0",
+      "peerDependencies": {
+        "nitro-ui-debugger": "workspace:*",
+      },
+    },
+    "apps/example/Modules/SampleSwiftKotlin": {
+      "name": "app-sampleswiftkotlin",
+      "version": "0.0.0",
+      "dependencies": {
+        "nitro-core": "1.0.0-alpha.nightly.137.gd4793c40b8b8",
+      },
+      "peerDependencies": {
+        "nitro-ui-debugger": "workspace:*",
       },
     },
     "apps/example/Modules/ThirdPartySample": {
@@ -226,6 +245,10 @@
     "ansi-regex": ["ansi-regex@6.6.0", "", {}, "sha512-XZ5apbzreCbXSKwPjJstu8R0zOi247w3XYwWxtwBXgpZrCyc1Ka7p9/xY0A9/diMewmHbEKz+FIraWaEWjlN5g=="],
 
     "ansi-styles": ["ansi-styles@6.2.3", "", {}, "sha512-4Dj6M28JB+oAH8kFkTLUo+a2jwOFkuqb3yucU0CANcRRUbxS0cP0nZYCGjcc3BNXwRIsUVmDGgzawme7zvJHvg=="],
+
+    "app-samplejs": ["app-samplejs@workspace:apps/example/Modules/SampleJs"],
+
+    "app-sampleswiftkotlin": ["app-sampleswiftkotlin@workspace:apps/example/Modules/SampleSwiftKotlin"],
 
     "app-thirdpartysample": ["app-thirdpartysample@workspace:apps/example/Modules/ThirdPartySample"],
 

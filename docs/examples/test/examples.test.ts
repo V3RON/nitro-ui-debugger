@@ -53,6 +53,7 @@ mock.module(join(import.meta.dir, '../../../packages/debugger/src/DebugSession.n
 }))
 
 const cartPath = join(import.meta.dir, '../app/cart-debug.ts')
+const samples = join(import.meta.dir, '../../../apps/example/Modules')
 
 /** Runs the example module as the app would, again if it already ran. */
 async function evaluateCart(): Promise<void> {
@@ -62,8 +63,9 @@ async function evaluateCart(): Promise<void> {
 
 function newRuntime(): void {
   runtime = new Runtime()
-  const globals = globalThis as { acmeCartHandler?: unknown; __nitroUIDebuggerSession?: unknown }
+  const globals = globalThis as { acmeCartHandler?: unknown; sampleJsHandler?: unknown; __nitroUIDebuggerSession?: unknown }
   delete globals.acmeCartHandler
+  delete globals.sampleJsHandler
   delete globals.__nitroUIDebuggerSession
 }
 
@@ -225,6 +227,29 @@ describe('the app and tool examples', () => {
     device.send(helloMessage())
     const reply = await device.call('AcmeCatalog.lookup', { sku: 'MUG-01' })
     expect(reply.result).toEqual({ sku: 'MUG-01', price: 1200 })
+  }, 30_000)
+})
+
+describe('the JS-only sample library', () => {
+  it('passes tools/check.ts', async () => {
+    newRuntime()
+    await import(join(samples, 'SampleJs/src/debug.ts'))
+    const fixture = await hubFixture()
+    await cartDevice(fixture)
+    const check = join(samples, 'ThirdPartySample/tools/check.ts')
+    const child = Bun.spawn([process.execPath, check, '--domain', 'SampleJs', '--url', fixture.url('/tool')], {
+      stdout: 'pipe',
+      stderr: 'pipe',
+    })
+    cleanup(() => child.kill())
+    const [code, stdout, stderr] = await Promise.all([
+      child.exited,
+      new Response(child.stdout).text(),
+      new Response(child.stderr).text(),
+    ])
+    console.log(stdout.trimEnd())
+    expect(stderr).toBe('')
+    expect(code).toBe(0)
   }, 30_000)
 })
 

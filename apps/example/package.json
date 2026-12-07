@@ -6,7 +6,9 @@
     "nitro-ui-glass": "0.4.0",
     "nitro-ui-cli": "0.4.0",
     "react": "19.3.0",
-    "nitro-ui-debugger": "workspace:*"
+    "nitro-ui-debugger": "workspace:*",
+    "app-sampleswiftkotlin": "workspace:*",
+    "app-samplejs": "workspace:*"
   },
   "name": "example",
   "private": true,

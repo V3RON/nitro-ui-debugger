@@ -2,13 +2,32 @@
 
 Your library serves a **domain**: a named group of requests and events, such as `AcmeCart.getItems` and `AcmeCart.changed`. Tools call it through the debugger's connection, so you ship no server of your own.
 
-Serve it [from JavaScript](#from-javascript), or [from native code](#from-native-code) if your data lives there. Either way it works in Debug builds only.
+There are three ways to serve one. Each works in Debug builds only.
+
+| Your data lives in | Use | Does your library depend on the debugger? |
+|---|---|---|
+| JavaScript | [the JavaScript API](#from-javascript) | Yes, as a peer dependency |
+| Swift and Kotlin | [the Swift and Kotlin API](#from-swift-and-kotlin) | Yes, as a peer dependency |
+| Native code, and you want no dependency | [the C header](#from-the-c-header) | No |
 
 **Name your domain** with a capital letter first, then letters and digits, and add your vendor prefix (`MMKVStorage`, not `Storage`). Each name has one owner per app. `Device`, `Target`, `Hub`, `Log`, `Network`, `ViewTree` and `Screenshot` are reserved.
 
+## Add the peer dependency
+
+For the JavaScript, Swift or Kotlin API, your library lists `nitro-ui-debugger` as a peer dependency, and **the app must install it**, as it does `react-native-nitro-modules`. The package isn't on npm, so keep your library in this repository's workspace:
+
+<!-- snippet: apps/example/Modules/SampleJs/package.json -->
+```json
+  "peerDependencies": {
+    "nitro-ui-debugger": "workspace:*"
+  }
+```
+
+The app [installs it](README.md#install) in its own `dependencies`: your library's peer dependency alone doesn't link the native code. The debugger stays off until the app registers the plugin, and its native code compiles out in Release.
+
 ## From JavaScript
 
-The package isn't on npm, so keep your library in this repository's workspace and add `"nitro-ui-debugger": "workspace:*"` to its `peerDependencies`. The app also needs [the debugger installed](README.md), listed in its own `dependencies`: your library's dependency alone doesn't link the native code.
+[`SampleJs`](../apps/example/Modules/SampleJs) is a whole library of this kind, with no native code.
 
 Put your debug code in its own entry, such as `acme-cart/debug`, and have apps load it with `if (__DEV__) require('acme-cart/debug')`. Apps that don't load it aren't affected, and Release bundles don't carry it.
 
@@ -107,7 +126,156 @@ Inside a handler, `sendBlob(arrayBuffer)` attaches bytes to the reply and return
 
 `sendBlob` throws outside a handler, so events can't carry bytes. It copies the buffer, and one reply carries at most 64 blobs.
 
-## From native code
+## From Swift and Kotlin
+
+`NitroDebug` has the same functions in both languages. The worked example is [`SampleSwiftKotlin`](../apps/example/Modules/SampleSwiftKotlin). Add the [peer dependency](#add-the-peer-dependency) first.
+
+### 1. Reach the debugger
+
+**iOS:** in your module's `Package.swift`, depend on the debugger's package. The NitroUI CLI puts it next to yours:
+
+<!-- snippet: apps/example/Modules/SampleSwiftKotlin/Package.swift -->
+```swift
+let debugger: Target.Dependency = .product(name: "NitroDebugger", package: "app-nitrodebugger")
+```
+
+<!-- snippet: apps/example/Modules/SampleSwiftKotlin/Package.swift -->
+```swift
+    .package(path: "../app-nitrodebugger"),
+```
+
+Add `debugger` to your Swift target's dependencies:
+
+<!-- snippet: apps/example/Modules/SampleSwiftKotlin/Package.swift -->
+```swift
+      dependencies: [.target(name: "\(name)AppleCxx"), debugger] + nitroDependencies,
+```
+
+Then run `bunx nitro-ui prepare` in the app's folder. Your Swift target needs C++ interoperability, which Nitro modules have already.
+
+**Android:** nothing to add. Import it:
+
+<!-- snippet: apps/example/Modules/SampleSwiftKotlin/android/src/main/java/com/margelo/nitro/app/sampleswiftkotlin/SampleDomain.kt -->
+```kotlin
+import com.margelo.nitro.app.nitrodebugger.NitroDebug
+```
+
+### 2. Register your domain
+
+Register once per process. `registerDomain` returns false in Release, and if the name is taken, reserved or invalid.
+
+<!-- snippet: apps/example/Modules/SampleSwiftKotlin/ios/SampleDomain.swift -->
+```swift
+  private func serve() {
+    // False in Release builds, and if the name is taken.
+    guard NitroDebug.registerDomain(domain, handler: handle) else { return }
+    // Runs on the debugger's routing thread: hand over and return.
+    NitroDebug.setEnabledListener(domain) { enabled in
+      self.queue.async { self.setTicking(enabled) }
+    }
+  }
+```
+
+<!-- snippet: apps/example/Modules/SampleSwiftKotlin/android/src/main/java/com/margelo/nitro/app/sampleswiftkotlin/SampleDomain.kt -->
+```kotlin
+  private fun serve() {
+    // False in Release builds, and if the name is taken.
+    if (!NitroDebug.registerDomain(DOMAIN, ::handle)) return
+    // Runs on the debugger's routing thread: hand over and return.
+    NitroDebug.setEnabledListener(DOMAIN) { enabled -> worker.execute { setTicking(enabled) } }
+  }
+```
+
+Call it where your library starts. The sample does it when its HybridObject is created, so tools see the domain from then on:
+
+<!-- snippet: apps/example/Modules/SampleSwiftKotlin/ios/HybridSampleSwiftKotlin.swift -->
+```swift
+  override init() throws {
+    try super.init()
+    SampleDomain.register()
+  }
+```
+
+<!-- snippet: apps/example/Modules/SampleSwiftKotlin/android/src/main/java/com/margelo/nitro/app/sampleswiftkotlin/HybridSampleSwiftKotlin.kt -->
+```kotlin
+  init {
+    SampleDomain.register()
+  }
+```
+
+### 3. Answer requests
+
+Your handler gets the full method name, the params as JSON text (`null` when the tool sends none) and a `reply`:
+
+<!-- snippet: apps/example/Modules/SampleSwiftKotlin/ios/SampleDomain.swift -->
+```swift
+  // Runs on the debugger's routing thread, so it must not block.
+  @Sendable private func handle(method: String, params: String, reply: NitroDebug.Reply) {
+    switch method {
+    case "SampleSwiftKotlin.ping":
+      reply.success("{\"pong\":true,\"echo\":\(params)}")
+    case "SampleSwiftKotlin.later":
+      // A reply can come later, from any thread.
+      queue.asyncAfter(deadline: .now() + .milliseconds(200)) {
+        reply.success("{\"later\":true,\"echo\":\(params)}")
+      }
+    case "SampleSwiftKotlin.blob":
+      let bytes = Data((0..<256 * 1024).map { UInt8($0 % 251) })
+      // The bytes go out with this reply; the JSON refers to them by the index.
+      let channel = reply.sendBlob(bytes)
+      reply.success("{\"data\":{\"channel\":\(channel)},\"byteLength\":\(bytes.count)}")
+    default:
+      reply.failure("MethodNotFound: no method \(method)")
+    }
+  }
+```
+
+<!-- snippet: apps/example/Modules/SampleSwiftKotlin/android/src/main/java/com/margelo/nitro/app/sampleswiftkotlin/SampleDomain.kt -->
+```kotlin
+  // Runs on the debugger's routing thread, so it must not block.
+  private fun handle(method: String, params: String, reply: NitroDebug.Reply) {
+    when (method) {
+      "SampleSwiftKotlin.ping" -> reply.success("""{"pong":true,"echo":$params}""")
+      "SampleSwiftKotlin.later" -> {
+        // A reply can come later, from any thread.
+        worker.schedule({ reply.success("""{"later":true,"echo":$params}""") }, 200, TimeUnit.MILLISECONDS)
+      }
+      "SampleSwiftKotlin.blob" -> {
+        val bytes = ByteArray(256 * 1024) { (it % 251).toByte() }
+        // The bytes go out with this reply; the JSON refers to them by the index.
+        val channel = reply.sendBlob(bytes)
+        reply.success("""{"data":{"channel":$channel},"byteLength":${bytes.size}}""")
+      }
+      else -> reply.failure("MethodNotFound: no method $method")
+    }
+  }
+```
+
+### The API
+
+All of it is on `NitroDebug`, and safe to call from any thread.
+
+| Call | What it does |
+|---|---|
+| `registerDomain(name, handler)` | Serves every `<name>.*` request. Returns whether it did. |
+| `unregisterDomain(name)` | Stops serving. When it returns, the handler isn't running on another thread. |
+| `emit(domain, event, json)` | Sends `<domain>.<event>` to the tools that enabled the domain. `json` is optional. |
+| `isEnabled(domain)` | Whether any tool wants the domain's events. |
+| `setEnabledListener(domain, listener)` | Sets the one listener told when that changes. `nil` or `null` removes it. |
+| `reply.success(json)` | Answers with a result. Without `json` it's `null`. |
+| `reply.failure(message)` | Answers with an error. |
+| `reply.sendBlob(bytes)` | Attaches `Data` or a `ByteArray` to this reply and returns its index. |
+
+- **Threads:** handlers and listeners run on the debugger's routing thread. Never block it: every other request on the device waits behind you. On Android that thread has no `Looper`.
+- **Replies:** answer every request once, now or later. The first answer counts. A request you never answer times out.
+- **Errors:** start the message with `InvalidParams: `, `MethodNotFound: `, `TargetUnavailable: ` or `Timeout: ` to pick the code; otherwise it's `Internal`. A handler that throws answers with the error's text.
+- **Bytes:** call `sendBlob` before `success`, and put `{ "channel": <index> }` in your JSON. It copies the bytes and returns -1 beyond 64 blobs or after the reply.
+- **Events:** best effort, and `emit` never fails. An event is dropped while disconnected, if it's over 1 MiB or if `json` isn't JSON.
+- **Release:** every call does nothing. `registerDomain` returns false and `isEnabled` is false. Start timers and other debug work only once registered or enabled, so Release does none of it.
+
+There's no `subscribe` or `call` here. For those, use [the C header](#from-the-c-header).
+
+## From the C header
 
 A small C interface lets your module serve and call domains with no dependency on `nitro-ui-debugger`. In Release builds, and in apps without the debugger, the entry point doesn't exist and your module carries on.
 
@@ -176,6 +344,10 @@ extern "C" void third_party_sample_bind(void) {
   std::call_once(once, [] {
     const nd_api_v1* api = thirdpartysample::findDebuggerApi();
     if (api == nullptr) return; // an app without the debugger, or a Release build
+    thirdpartysample::log(thirdpartysample::bindSample(api) ? "registered the Sample domain with the debugger"
+                                                            : "the debugger did not accept the Sample domain");
+  });
+}
 ```
 
 You can register before the debugger connects, in any order with other modules.
@@ -255,10 +427,9 @@ unzip -o "$APK" 'lib/arm64-v8a/libNitroUIRuntime.so' -d /tmp/apk
 llvm-nm -D --defined-only /tmp/apk/lib/arm64-v8a/libNitroUIRuntime.so | grep nativeBind
 ```
 
-### Swift and Kotlin modules
+### The header from Swift or Kotlin
 
-- **Swift:** add a small C target to your package that holds your copy of the header, and use it from Swift.
-- **Kotlin:** you need a small C or C++ JNI file that talks to the table. There's no Kotlin wrapper.
+Without the dependency there's no wrapper. From Swift, add a small C target to your package that holds your copy of the header. From Kotlin, write a small C or C++ JNI file that talks to the table.
 
 ## C interface reference
 
@@ -391,18 +562,21 @@ Don't tear down from inside a debugger callback: waiting for your own thread the
 
 ## Check your library
 
-Run an app with the debugger and call your domain [from a tool](PROTOCOL.md). The sample's [`tools/check.ts`](../apps/example/Modules/ThirdPartySample/tools/check.ts) is a starting point for your own check:
+Run an app with the debugger and call your domain [from a tool](PROTOCOL.md). [`tools/check.ts`](../apps/example/Modules/ThirdPartySample/tools/check.ts) checks the three samples in the example app, and is a starting point for your own check:
 
 ```sh
-bun apps/example/Modules/ThirdPartySample/tools/check.ts --udid <simulator UDID>   # or: --avd <name>
+bun apps/example/Modules/ThirdPartySample/tools/check.ts --domain SampleSwiftKotlin --udid <simulator UDID>   # or: --avd <name>
 ```
 
-The sample's [`test/`](../apps/example/Modules/ThirdPartySample/test) folder shows how to test a native binding on your Mac, without a device.
+`--domain` is `Sample` (C header, the default), `SampleSwiftKotlin` or `SampleJs`.
+
+To test native code on your Mac, without a device, see the [`ThirdPartySample`](../apps/example/Modules/ThirdPartySample/test) and [`SampleSwiftKotlin`](../apps/example/Modules/SampleSwiftKotlin/test) tests.
 
 | Problem | Likely cause |
 |---|---|
-| Your domain never shows up | JavaScript: your debug entry isn't imported. Native: the lookup returned null, or `register_domain` returned `-1`. |
+| Your domain never shows up | JavaScript: your debug entry isn't imported. Swift or Kotlin: the code that registers hasn't run, or `registerDomain` returned false. C header: the lookup returned null, or `register_domain` returned `-1`. |
+| The build can't find `app-nitrodebugger`, or `NitroDebug` is unresolved | The app doesn't have `nitro-ui-debugger` in its `dependencies`, or you didn't run `bunx nitro-ui prepare` after installing it. |
 | `cannot register the domain "…"` | The name is invalid, reserved, taken or registered twice. |
 | Tools get `TargetUnavailable` | The app is reloading or closed, or the domain name differs. |
-| Tools get `Timeout` | The JavaScript thread is busy, the app is suspended, or a native path never calls `reply`. |
-| Android crashes with `UnsatisfiedLinkError` | A JNI function is missing from `nitro-ui.cmake`, or misspelled there. |
+| Tools get `Timeout` | The JavaScript thread is busy, the app is suspended, or a native path never replies. |
+| Android crashes with `UnsatisfiedLinkError` | A JNI function of yours is missing from `nitro-ui.cmake`, or misspelled there. |

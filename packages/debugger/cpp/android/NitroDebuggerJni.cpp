@@ -12,6 +12,7 @@
 
 #include "../core/Core.hpp"
 #include "../link/DeviceLink.hpp"
+#include "JniSupport.hpp"
 
 #include <android/log.h>
 #include <jni.h>
@@ -26,6 +27,9 @@
 namespace {
 
 using nitrodebugger::Core;
+using nitrodebugger::jni::clearException;
+using nitrodebugger::jni::toByteArray;
+using nitrodebugger::jni::toString;
 
 // Set once by `nativeStart`, before any thread that reads them can exist.
 JavaVM* javaVm = nullptr;
@@ -40,44 +44,8 @@ void logLine(const std::string& message) {
   __android_log_print(ANDROID_LOG_INFO, "NitroDebugger", "%s", message.c_str());
 }
 
-/** This thread's JNIEnv, attaching it until it exits if Java does not know it yet. */
 JNIEnv* attachedEnv() {
-  JNIEnv* env = nullptr;
-  if (javaVm->GetEnv(reinterpret_cast<void**>(&env), JNI_VERSION_1_6) == JNI_OK) return env;
-  struct Attachment {
-    bool attached = false;
-    ~Attachment() {
-      if (attached) javaVm->DetachCurrentThread();
-    }
-  };
-  thread_local Attachment attachment;
-  JavaVMAttachArgs arguments{JNI_VERSION_1_6, "nitro-debugger-routing", nullptr};
-  if (javaVm->AttachCurrentThread(&env, &arguments) != JNI_OK) return nullptr;
-  attachment.attached = true;
-  return env;
-}
-
-void clearException(JNIEnv* env) {
-  if (!env->ExceptionCheck()) return;
-  env->ExceptionDescribe();
-  env->ExceptionClear();
-}
-
-std::string toString(JNIEnv* env, jbyteArray bytes) {
-  std::string out(static_cast<size_t>(env->GetArrayLength(bytes)), '\0');
-  env->GetByteArrayRegion(bytes, 0, static_cast<jsize>(out.size()), reinterpret_cast<jbyte*>(out.data()));
-  return out;
-}
-
-/** Null when the JVM is out of memory. */
-jbyteArray toByteArray(JNIEnv* env, const void* data, size_t size) {
-  jbyteArray array = env->NewByteArray(static_cast<jsize>(size));
-  if (array == nullptr) {
-    clearException(env);
-    return nullptr;
-  }
-  env->SetByteArrayRegion(array, 0, static_cast<jsize>(size), static_cast<const jbyte*>(data));
-  return array;
+  return nitrodebugger::jni::attachedEnv(javaVm);
 }
 
 /** Runs `call` on the routing thread, at once if this is it. */
