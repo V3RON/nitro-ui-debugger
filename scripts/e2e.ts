@@ -209,7 +209,7 @@ async function crossTalk(a: Target, b: Target): Promise<void> {
     await Bun.sleep(500)
     const strays = tools.reduce((count, client) => count + client.strays.length, 0)
     expect(strays === 0, `${strays} replies arrived that nobody waited for`)
-    return `${replies.length} requests with the same ids from 2 tools, every reply to its sender`
+    return `${replies.length} requests from 2 tools with the same ids, to two devices; every reply to its sender`
   })
   await check("5 requests to one device never reach the other", async () => {
     for (const target of [a, b]) {

@@ -67,7 +67,9 @@ Bun.serve({
 
 ## Checks
 
+Type-check with the package's own TypeScript 5.9.3; `bunx tsc` at the repo root resolves to 7.0.2.
+
 ```sh
 bun test packages/link
-bunx tsc --noEmit -p packages/link
+packages/link/node_modules/.bin/tsc --noEmit -p packages/link
 ```
