@@ -113,10 +113,11 @@ async function checkSymbols(platform: string, files: string[], debugFiles: strin
   if (!debugFiles) return noControl(`${platform} control: no Debug build kept to search`)
   await check(`${platform} control: the same search finds them in the Debug build`, async () => {
     const found = debuggerSymbolsIn(await symbols(debugFiles, isAndroid))
-    // Every pattern that applies to this platform must find something, or it could have gone stale.
+    // Every pattern that applies to this platform must find something, or it could have gone stale. The iOS
+    // Debug binary lists no yyjson symbol; the unstripped Android library does.
     const needed = debuggerSymbols
       .map(([what]) => what)
-      .filter((what) => what !== (isAndroid ? 'iOS socket or loader' : 'Android JNI') && !(isAndroid && what === 'yyjson'))
+      .filter((what) => !(isAndroid ? ['iOS socket or loader'] : ['Android JNI', 'yyjson']).includes(what))
     const missing = needed.filter((what) => !found.some((entry) => entry.startsWith(`${what} (`)))
     expect(missing.length === 0, `no match for ${missing.join(', ')}; found ${found.join('; ') || 'nothing'}`)
     return found.map((entry) => entry.split(' (')[0]).join(', ')
