@@ -16,6 +16,7 @@ let cxxSettings: [CXXSetting] = [
 let swiftSources = ["ios", "\(generated)/apple/swift"]
 let bridgeSources = ["c++", "NitroDebugger-Swift-Cxx-Bridge.cpp", "NitroDebuggerAutolinking.cpp"]
 // Handwritten C++ in cpp/ is shared with Android and compiles with the generated shared C++.
+// cpp/apple/ is the iOS platform layer (Objective-C++); Android's build only takes *.cpp.
 let userCxxSources = ["cpp"].filter(exists)
 let cxxSources = ["\(generated)/shared/c++"] + userCxxSources
 func userHeaderSearchPaths(relativeTo targetPath: String) -> [CXXSetting] {
@@ -53,7 +54,11 @@ let package = Package(
       exclude: excludes(in: ".", keeping: cxxSources),
       sources: cxxSources,
       publicHeadersPath: "\(generated)/shared/c++/include",
-      cxxSettings: cxxSettings + userHeaderSearchPaths(relativeTo: ".")
+      cxxSettings: cxxSettings + userHeaderSearchPaths(relativeTo: "."),
+      linkerSettings: [
+        .linkedFramework("Foundation"),
+        .linkedFramework("UIKit", .when(platforms: [.iOS])),
+      ]
     ),
     .target(
       name: "\(name)AppleCxx",
