@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Host tests for the C++ core, link and JS session: plain, ASan + UBSan, TSan, then the symbol checks
-# and a compile check of the DebugSession bindings. Each pass also runs the link against the
-# TypeScript one over a WebSocket (needs `bun install` at the root).
+# and a compile check of the DebugSession bindings. Each pass also runs the link against the TypeScript
+# one over a WebSocket (needs `bun install` at the root).
 set -euo pipefail
 
 package="$(cd "$(dirname "$0")/.." && pwd)"
@@ -36,17 +36,17 @@ run() {
   echo "== $name"
   local pids=()
   local source
-  for source in "$package"/cpp/core/*.cpp "$package"/cpp/link/*.cpp "${session[@]}" "$tests"/*.cpp \
-    "$tests"/session/*.cpp "$tests"/link/*.cpp; do
+  for source in "$package"/cpp/core/*.cpp "$package"/cpp/link/*.cpp "${session[@]}" \
+    "$tests"/*.cpp "$tests"/session/*.cpp "$tests"/link/*.cpp; do
     "$CXX" "${cxxflags[@]}" -g -O1 -DNITRO_DEBUGGER_ENABLED=1 "$@" -c "$source" -o "$out/$(basename "$source" .cpp).o" &
     pids+=($!)
   done
   "$CC" "${cflags[@]}" -g -O1 "$@" -c "$tests/third_party.c" -o "$out/third_party.o"
   local pid
   for pid in "${pids[@]}"; do wait "$pid"; done
-  # The bridge is a program of its own: the same core and link, with its own main.
+  # The bridge is a program of its own: the same core, link and JS session, with its own main.
   local objects=()
-  for source in "$package"/cpp/core/*.cpp "$package"/cpp/link/*.cpp; do
+  for source in "$package"/cpp/core/*.cpp "$package"/cpp/link/*.cpp "${session[@]}"; do
     objects+=("$out/$(basename "$source" .cpp).o")
   done
   "$CXX" "${cxxflags[@]}" -g -O1 -DNITRO_DEBUGGER_ENABLED=1 "$@" "$tests/link/bridge/bridge_main.cpp" \

@@ -37,6 +37,7 @@ void Stream::start() {
   const auto link = _link.lock();
   if (!link) return;
   if (ownedByUs) {
+    _unnamed = link->holdsStops();
     link->scheduler().open(shared_from_this(),
                            encodeEnvelope(EnvelopeType::Open, number, reinterpret_cast<const uint8_t*>(id.data()), id.size()));
   } else {
@@ -387,7 +388,16 @@ void Stream::stop() {
   clearIncoming();
   if (_inEnded) return;
   _stopSent = true;
+  if (_unnamed) {
+    _stopHeld = true;
+    return;
+  }
   sendControl(encodeEnvelope(EnvelopeType::Stop, number));
+}
+
+void Stream::named() {
+  _unnamed = false;
+  if (std::exchange(_stopHeld, false) && !_failure) sendControl(encodeEnvelope(EnvelopeType::Stop, number));
 }
 
 void Stream::sendControl(std::vector<uint8_t> bytes) {

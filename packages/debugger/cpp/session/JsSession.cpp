@@ -58,7 +58,9 @@ class ReplyChannels {
 public:
   ReplyChannels() = default;
   ~ReplyChannels() {
-    for (const auto& channel : _channels) channel.abort();
+    for (const auto& channel : _channels) {
+      if (channel.abort) channel.abort(); // a destructor must not throw
+    }
   }
 
   ReplyChannels(const ReplyChannels&) = delete;
@@ -132,15 +134,18 @@ struct JsSession::State {
     // The core replaces a result that is not JSON with an error, which would name no channel.
     if (!json::isValid(json)) return answer.send(Result::success(std::move(json)));
 
+    // The core replaces an oversized reply too. Checked before any channel is open, so the widest number
+    // and channel ids stand in for the request's id, which the core keeps, and for the ids to come.
+    const Result widest = Result::success(json, std::vector<std::string>(bytes.size(), std::string(32, '0')));
+    if (json::response("-9223372036854775808", widest).size() > kMaxMessageBytes) {
+      return answer.send(Result::failure(ErrorCode::Internal, "the response is larger than 1 MiB"));
+    }
+
     ReplyChannels channels;
     if (!channels.open(*blobs, request, bytes.size())) {
       return answer.send(Result::failure(ErrorCode::Internal, "could not open a channel for a blob"));
     }
     Result result = Result::success(std::move(json), channels.ids());
-    // It replaces an oversized reply too. The widest number stands in for the request's id, which the core keeps.
-    if (json::response("-9223372036854775808", result).size() > kMaxMessageBytes) {
-      return answer.send(Result::failure(ErrorCode::Internal, "the response is larger than 1 MiB"));
-    }
 
     const std::lock_guard lock(replying);
     if (ended) return answer.send(runtimeGone());

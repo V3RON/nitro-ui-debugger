@@ -39,13 +39,14 @@ struct ChannelRead {
 /**
  * One channel. Every method is safe to call from any thread and never blocks.
  * Callbacks run on the core's routing thread, never inside the call that took
- * them; like handlers they must not block it. Once the Core is destroyed they
- * are dropped without running.
+ * them; like handlers they must not block it. Once the Core is destroyed, calls
+ * do nothing and callbacks are dropped without running.
  *
  * Dropping the object does not close the channel: `write` then `end` and let go
  * is how to send something. A channel frees one of the 64 slots only once both
  * sides ended it, so always finish with `end` or `abort`, also on a channel you
- * only read from.
+ * only read from. On a channel you only write to, call `stop` after `end`: the
+ * peer then ends its direction without its user having to.
  */
 class Channel {
 public:
@@ -74,7 +75,11 @@ public:
   virtual void abort() = 0;
   /** Reads the next chunk. Reading is what returns credit to the peer. */
   virtual void read(ReadDone done) = 0;
-  /** Tells the peer to stop sending. Pending and later reads see the end. */
+  /**
+   * Tells the peer to stop sending. Pending and later reads see the end. On a
+   * channel from `openChannel` that no message has named yet, the peer is told
+   * right after the message that does.
+   */
   virtual void stop() = 0;
 };
 
