@@ -12,7 +12,7 @@ const here = import.meta.dir;
 const X = join(here, "extracted");
 const EXPORT =
   process.env.SIMLOCK_EXPORT ??
-  "/private/tmp/claude-501/-Users-aitwar--t3-scratch-2026-12-07-see-margelo-nitro-ui-it-a751f684/3fdad3c5-e0ed-41ba-87b4-92c16571ba52/scratchpad/pitlane";
+  "<tmp>";
 
 // 1. verbatim check
 const VERBATIM = [
