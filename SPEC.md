@@ -526,7 +526,7 @@ The task breakdown, ownership and acceptance checks for the build are in [`ORCHE
 
 ## 13. Not yet verified
 
-Verified on 2026-12-07 and removed from this list: Release builds (§9, `scripts/e2e-release.ts`); an app without the debugger (§8.2, `scripts/e2e-without-debugger.ts`); tool sockets and two tools at once (e2e 5); hub-side JS timeouts (host tests); the device-side C++ link (transcripts, 20 MB bridge, 6 MiB blobs on simulators and an emulator); acknowledgement-based `unsentBytes` on both device transports (e2e 3).
+Verified on 2026-12-07 and removed from this list: Release builds (§9, `scripts/e2e-release.ts`); an app without the debugger (§8.2, `scripts/e2e-without-debugger.ts`); tool sockets and two tools at once (e2e 5); hub-side JS timeouts (host tests); the device-side C++ link (transcripts, 20 MB bridge, 6 MiB blobs on simulators and an emulator); acknowledgement-based `unsentBytes` on both device transports (e2e 3). Log: `orchestration/e2e-2026-12-07.log`.
 
 - Physical devices: iOS over LAN (the hub is advertised over Bonjour, but nothing on the device browses it yet; devices take the host from the dev server URL); Android over USB and over Wi-Fi without adb.
 - Throughput and JSON latency of acknowledgement pacing over high-latency links (Wi-Fi). On emulators only throughput was exercised (6 MiB blobs); JSON latency under bulk load was measured on the host only.
