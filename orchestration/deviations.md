@@ -25,3 +25,15 @@ Bun's server `send()` silently drops a message over `backpressureLimit`. The tra
 
 ## D-8 (user decision, 2026-12-07): domain announcements and enables by name
 Wire change approved by the user before the T3 freeze. Every domain registered after `hello` is announced with `Device.domainAdded { name, version, target?, generation? }`; JS domains carry `target: "js"` and `generation`, so the hub can apply the 5 s JS timeout and list domains per runtime. A newer runtime registering a known name moves the domain. New `Device.domainRemoved { name }` for native `unregister_domain` and for each JS domain dropped when its runtime ends (before `Target.destroyed`). `Target.created`/`destroyed` carry `{ target, generation }` only. The device accepts `enable`/`disable` for any valid domain name, registered or not; enables are cleared on socket drop and the hub re-sends them after every `hello`. SPEC §5.3 and Appendix C.1; `packages/protocol` types updated. The `Hub.*` shapes of D-6 were accepted by the user at the same time.
+
+## D-9 (user decision, 2026-12-07): JS `sendBlob` belongs to a reply
+`sendBlob(ArrayBuffer): number` is valid only while a JS domain handler runs. Native code copies the bytes, opens a channel for that handler's response, and returns its index; the handler writes `{ "channel": <index> }` in its JSON and the core lists the channel in the response's `channels[]`. Outside a handler it throws. This replaces the spike's fire-and-forget binary frame, which doesn't fit the link (§5.5: devices open channels only in reply to a tool's request). SPEC §6.4 and Appendix C.1.
+
+## D-10 (T3): announcement ordering rules
+Accepted in review T3-r2; they clarify D-8 without changing any message. (1) A dying runtime's `domainRemoved` messages go out at once, before a running handler finishes and before `Target.destroyed`; a newer runtime's `Target.created`/`domainAdded` can come in between, so the hub keys domains by name. (2) A socket opened while a runtime ends never hears of it; `Target.created`/`destroyed` pair up per socket. (3) A malformed domain name in a request gets `MethodNotFound`. SPEC Appendix C.1. The hub (T8) must tolerate (1).
+
+## D-11 (user decision for the labels, 2026-12-07): device labels for tools; hub hardening (T8 review r1)
+- `DeviceInfo` (`Hub.listDevices`, `Hub.deviceAdded`) gains `model`, `osVersion`, and optional `simulatorUdid` / `avdName` from `hello`, so tools can match a device to its simulator or emulator (§4.3). Approved by the user; additive.
+- The hub forwards a message's original text and rewrites only the envelope fields (`id`, `device`, `target`, `channels`); it never re-serializes payloads (§7.4).
+- `/device`, like `/tool`, refuses a present `Origin` that isn't localhost. Native devices send none. Not a wire change for real devices.
+- Bonjour service type for the hub: `_nitroui-debug._tcp`. iOS (T5) uses the same type, including in `NSBonjourServices` if needed.

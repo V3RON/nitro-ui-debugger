@@ -4,7 +4,7 @@ Last update: 2026-12-07. **Orchestration running.** Repo: https://github.com/V3R
 
 ## Next step
 
-Wave 1 running: T1, T2 merged. T3 CHANGES_REQUIRED; fix round 1 and T8 (brief drafted, briefs/T8.md) wait on Q1. Delegated (Sonnet 5.5, effort high, worktrees) from a thread in the repo's own T3 project. On each report: check the report sections (§8.1), then start a fresh Opus reviewer per §7.
+Wave 2: T1, T2, T3 merged (wire + ABI frozen). T4 ‖ T7 implementing; T8 fix round 1. At the T4/T7 merges, wire T7's `BlobSink` to T4's blob helper. Then wave 3: T5 → T6 (devices, one at a time).
 
 ## Tasks
 
@@ -13,12 +13,12 @@ Wave 1 running: T1, T2 merged. T3 CHANGES_REQUIRED; fix round 1 and T8 (brief dr
 | T0 | done | main | orchestrator | n/a | bun install + nitro-ui prepare OK; deviations D-1…D-5 |
 | T1 | done | main | `wave1-T1-r0`; reviewer `rev-T1-r1` | 1 | PASS (reviews/T1-r1.md); orchestrator fixed 2 minors (bd90e8a: ping re-ask, onPong/heartbeat); D-7; merged |
 | T2 | done | main | `wave1-T2-r0`; reviewer `rev-T2-r1` | 1 | PASS (reviews/T2-r1.md); orchestrator fixed 3 minors + 2 nits (5563dc8); merged |
-| T3 | changes required | task/T3-core | `wave1-T3-r0`; reviewer `rev-T3-r1` | 1 | CHANGES_REQUIRED (reviews/T3-r1.md): enable before register; native unregister unannounced (needs Q1). Fix round 1 waits for the user's Q1 answer |
-| T4 | blocked (T1, T3) | | | | |
+| T3 | done | main | `wave1-T3-r0`, fixer `wave1-T3-r1fix`; reviewers `rev-T3-r1`, `rev-T3-r2` | 2 | PASS r2 (reviews/T3-r2.md); orchestrator fixed listener guard; D-10; merged. **C ABI, wire format and `protocol: 1` frozen** (additive changes only) |
+| T4 | implementing | task/T4-link-cpp | `wave2-T4-r0` | 0 | brief: briefs/T4.md |
 | T5 | blocked (T3, T4, T7) | | | | |
 | T6 | blocked (T3, T4, T7) | | | | |
-| T7 | blocked (T3) | | | | |
-| T8 | blocked (T1, T2) | | | | |
+| T7 | implementing | task/T7-js | `wave2-T7-r0` | 0 | brief: briefs/T7.md |
+| T8 | fixing (round 1) | task/T8-fix1 (from task/T8-plugin) | `wave2-T8-r0`; reviewer `rev-T8-r1`; fixer `wave2-T8-r1fix` | 1 | CHANGES_REQUIRED (reviews/T8-r1.md): payload re-serialization, device labels (D-11, user OK) |
 | T9 | blocked (T5–T8) | | | | |
 | T10 | blocked (T9) | | | | |
 | T11 | blocked (T8 / T10) | | | | |
@@ -37,10 +37,10 @@ Wave 1 running: T1, T2 merged. T3 CHANGES_REQUIRED; fix round 1 and T8 (brief dr
 - **Device receiving is native-first;** JS gets a subset (SPEC §6.4).
 - **Third-party modules bind optionally** through `dlsym` and the C ABI (SPEC §8).
 - **Domains in v1 (user, 2026-12-07):** define only the foundation domains: `Device`, `Target`, `Hub`, plus `Log` and `Screenshot` for T9's end-to-end proof. Nothing else (no `Network`, `ViewTree` or extra built-ins); those names stay reserved only. T2's `Log.entry` / `Screenshot.capture` shapes accepted.
+- **JS `sendBlob` (user, 2026-12-07, D-9):** only inside a JS handler; returns the channel index for the reply.
+- **Device labels for tools (user, 2026-12-07, D-11):** `DeviceInfo` adds `model`, `osVersion`, `simulatorUdid?`, `avdName?`.
 - **Models:** implementer Sonnet 5.5 at effort high; reviewer Opus 5.5 at effort high.
 
 ## Open questions for the user
 
-1. **Domain announcements (blocks T3 fix round 1 and T8; must settle before T3 merges).** T3 re-sends `Target.created` with the list; T3-r1 rejects that and also found native `unregister_domain` has no wire message. The hub needs a domain's owner for the 5 s JS timeout (§7.5) and `Hub.listDevices` targets. Recommendation: `Device.domainAdded { name, version, target?: "js", generation? }` for every domain (owner fields only for JS; a new owner for a known name is a move), new `Device.domainRemoved { name }` (native unregister; each JS domain dropped on reload), `Target.created`/`destroyed { target, generation }` without `domains`. Alternative: device enforces the JS 5 s timeout and the wire never carries the owner.
-2. ~~Log/Screenshot shapes~~: resolved, see Decisions.
-3. **`Hub.*` payloads T2 chose (D-6, needed before T8):** `Hub.time` → `{ now }`, `Hub.deviceRemoved` → `{ deviceKey }`, `Hub.listDevices` targets → `{ target, generation, domains }[]`. Recommendation: accept.
+None. Q1 (domain announcements → D-8, owner tagged on the wire) and the `Hub.*` shapes (accepted) were answered on 2026-12-07.

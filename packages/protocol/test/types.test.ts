@@ -9,6 +9,9 @@ const info: DeviceInfo = {
   platform: 'ios',
   appId: 'com.example.app',
   connected: true,
+  model: 'iPhone18,1',
+  osVersion: '26.1',
+  simulatorUdid: 'DA0B0D50-EF73-4E02-859B-056FDB05534E',
   domains: [{ name: 'Log', version: 1 }],
   targets: [{ target: 'js', generation: 1, domains: [] }],
 }
