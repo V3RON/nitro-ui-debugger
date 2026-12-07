@@ -68,7 +68,7 @@ The hub also sends every tool these events. All carry `device`.
 - A new runtime can take over a name before you see it removed.
 - A device that disconnects sends only `Hub.deviceRemoved`, no `Target.destroyed`.
 
-[`devices.ts`](examples/tool/devices.ts) keeps a live list:
+[`devices.ts`](examples/tool/devices.ts) keeps a live list. It listens for events before it calls `Hub.listDevices`, so it misses no change in between:
 
 <!-- snippet: docs/examples/tool/devices.ts -->
 ```ts
