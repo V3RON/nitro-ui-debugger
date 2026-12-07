@@ -1,19 +1,19 @@
 # Status
 
-Last update: 2026-12-07. **Orchestration has not started.** The user said they'll compact the conversation and then start.
+Last update: 2026-12-07. **Orchestration running.** Repo: https://github.com/V3RON/nitro-ui-debugger (public; the orchestrator pushes `main` after each merge).
 
 ## Next step
 
-Read `ORCHESTRATION.md`, then do T0 (§3, §5): set up the repo, commit, and get the example app to prepare. Then start wave 1 (T1 ‖ T2 ‖ T3).
+Wave 1: T1 ‖ T2 ‖ T3 delegated. Wait for reports, then review each (ORCHESTRATION §7).
 
 ## Tasks
 
 | Task | State | Branch | Delegate | Review round | Note |
 |---|---|---|---|---|---|
-| T0 | todo | main | orchestrator | n/a | |
-| T1 | blocked (T0) | | | | |
-| T2 | blocked (T0) | | | | |
-| T3 | blocked (T0) | | | | |
+| T0 | done | main | orchestrator | n/a | bun install + nitro-ui prepare OK; deviations D-1…D-5 |
+| T1 | delegating | task/T1-link | | 0 | brief: briefs/T1.md |
+| T2 | delegating | task/T2-protocol | | 0 | brief: briefs/T2.md |
+| T3 | delegating | task/T3-core | | 0 | brief: briefs/T3.md |
 | T4 | blocked (T1, T3) | | | | |
 | T5 | blocked (T3, T4, T7) | | | | |
 | T6 | blocked (T3, T4, T7) | | | | |
@@ -25,7 +25,7 @@ Read `ORCHESTRATION.md`, then do T0 (§3, §5): set up the repo, commit, and get
 
 ## Machine
 
-- Free disk at last check: about 12 GB (minimum for native builds: 8 GB).
+- Free disk at last check: about 13 GB (minimum for native builds: 8 GB).
 - Devices in use: none. Spike simulators deleted; emulators stopped.
 - Dev server: not running.
 

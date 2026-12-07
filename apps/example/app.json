@@ -1,0 +1,7 @@
+{
+  "name": "example",
+  "modules": [
+    "node_modules/nitro-ui-glass",
+    "node_modules/nitro-ui-debugger"
+  ]
+}

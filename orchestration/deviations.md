@@ -1,0 +1,18 @@
+# Deviations and clarifications
+
+Decisions the orchestrator made that don't change wire, ABI or tool-visible behaviour. Anything that does needs the user's OK first (ORCHESTRATION §8).
+
+## D-1 (T0): link and protocol are workspace packages for now
+SPEC §3 puts `link/` and `protocol/` inside the `nitro-ui-debugger` package as subpath exports. During the build they live in `packages/link` (`nitro-ui-debugger-link`) and `packages/protocol` (`nitro-ui-debugger-protocol`), both `private`, so each has its own tests and owner. How they ship (bundled into `nitro-ui-debugger` exports or published separately) is decided before release, in T11. No runtime difference.
+
+## D-2 (T0): header path
+The C ABI header lives at `packages/debugger/cpp/NitroDebugger/nitro_debug.h` (SPEC §3), so third parties include `<NitroDebugger/nitro_debug.h>`. The rest of the core is in `cpp/core/`. T3 owns both.
+
+## D-3 (T0): host tests live outside `cpp/`
+SwiftPM compiles everything under the module's `cpp/` into the app. Host-only tests and harnesses go in `packages/debugger/test/cpp/`, never under `cpp/`.
+
+## D-4 (T0): Debug-only compile switch
+Every native translation unit of the core is wrapped in `#if NITRO_DEBUGGER_ENABLED`, defined in `cpp/core/nd_config.h`: `1` when `DEBUG` is defined (SwiftPM defines it in Debug), unless already set. Host tests define it to 1. T6 makes sure Android Debug defines it. This implements SPEC §9.
+
+## D-5 (T0): example app wiring
+`apps/example` (create-nitro-ui 0.4.0) depends on `nitro-ui-debugger: workspace:*` and lists `node_modules/nitro-ui-debugger` in `app.json` `modules`. Bun workspaces are declared once at the root (`packages/*`, `apps/*`). The CLI's wrapper for the debugger is `.nitro/native/app-nitrodebugger`.

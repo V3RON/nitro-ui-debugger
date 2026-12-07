@@ -1,0 +1,22 @@
+{
+  "name": "nitro-ui-debugger",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "imports": {
+    "#nitro/*": "./nitrogen/generated/shared/javascript/*.cjs"
+  },
+  "peerDependencies": {
+    "nitro-core": "1.0.0-alpha.nightly.137.gd4793c40b8b8",
+    "nitro-ui-dev": "0.4.0",
+    "nitro-ui-renderer": "0.4.0"
+  },
+  "devDependencies": {
+    "nitro-core": "1.0.0-alpha.nightly.137.gd4793c40b8b8",
+    "nitro-ui-dev": "0.4.0",
+    "nitro-ui-renderer": "0.4.0"
+  }
+}

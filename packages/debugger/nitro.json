@@ -1,0 +1,22 @@
+{
+  "environment": "bare",
+  "cxxNamespace": [
+    "app",
+    "nitrodebugger"
+  ],
+  "apple": {
+    "moduleName": "NitroDebugger"
+  },
+  "android": {
+    "namespace": [
+      "app",
+      "nitrodebugger"
+    ],
+    "cxxLibName": "NitroDebugger"
+  },
+  "ignorePaths": [
+    "**/node_modules",
+    "**/.build",
+    "**/.swiftpm"
+  ]
+}

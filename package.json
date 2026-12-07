@@ -1,0 +1,9 @@
+{
+  "name": "nitro-ui-debugger-monorepo",
+  "private": true,
+  "type": "module",
+  "workspaces": [
+    "packages/*",
+    "apps/*"
+  ]
+}
