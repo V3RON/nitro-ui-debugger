@@ -67,7 +67,7 @@ function newRuntime(): void {
   delete globals.__nitroUIDebuggerSession
 }
 
-/** Answers requests the way the device core does, including the frame order of a blob (D-12). */
+/** Answers requests the way the device core does, including the frame order of a blob. */
 async function cartDevice(fixture: HubFixture): Promise<Client> {
   const device = await Client.connect(fixture.url('/device'))
   runtime.send = (message) => device.send(message)
@@ -193,7 +193,7 @@ describe('the app and tool examples', () => {
     const target = (method: string, generation: number) => ({ method, params: { target: 'js', generation } })
     device.send(target('Target.created', 1))
     device.send({ method: 'Device.domainAdded', params: js('AcmeCart', 1) })
-    // The order D-10 allows: the new runtime's messages come before the old one's `Target.destroyed`.
+    // A device may send the new runtime's messages before the old one's `Target.destroyed`.
     device.send({ method: 'Device.domainRemoved', params: { name: 'AcmeCart' } })
     device.send(target('Target.created', 2))
     device.send({ method: 'Device.domainAdded', params: js('AcmeCart', 2) })

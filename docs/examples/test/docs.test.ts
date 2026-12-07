@@ -27,6 +27,10 @@ describe('the check itself', () => {
     expect(snippetProblems(block('const port = 9230', ''), read)).toEqual(['line 2: a `ts` block names no file'])
   })
 
+  it('finds inline and reference links', () => {
+    expect(links('[a](a.md) [![b][badge]][c]\n\n[c]: ./LICENSE\n')).toEqual(['a.md', './LICENSE'])
+  })
+
   it('reports a missing file and a missing heading', () => {
     expect(linkProblem('docs/README.md', 'NOPE.md')).toBe('NOPE.md does not exist')
     expect(linkProblem('docs/README.md', '#nope')).toBe('#nope names no heading')
