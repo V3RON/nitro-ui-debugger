@@ -40,3 +40,9 @@ Accepted in review T3-r2; they clarify D-8 without changing any message. (1) A d
 
 ## D-12 (T4): blob channels free their slot; STOP follows the naming message
 Accepted in review T4-r2. A blob channel is ended and stopped by the device right after writing, so a reader that never ends its side holds no slot (without this, one connection could send only 64 blobs). The device holds the `STOP` until the JSON message naming the channel has been sent: `OPEN`, JSON, `STOP`, `DATA…`, `END`. No frame or field changed; the TS transcripts still match. Follow-ups: T9 makes the hub start relay pipes only after the naming reply is queued (and keeps the reviewer's scratch test as a regression test); T11 tells tool authors not to `close()` a blob's writable side. Also: the 65th device channel fails at once instead of waiting (§5.5), and a platform transport without `sendPing` logs an error.
+
+## D-13 (T10a): app modules are workspace members; the sample's domain has no vendor prefix
+Accepted in review T10a-r1.
+- The root `workspaces` gains `apps/*/Modules/*`. The CLI resolves `nitro-core` from each module's folder, and Bun installs a package's dependencies only for workspace members. This mirrors what the CLI's module scaffold does for an app.
+- The sample's domain is `Sample`, with no vendor prefix (`SPEC-GAP`). Real third-party modules use one (for example `MMKVStorage`); T11 says so in the third-party guide.
+- The Android initializer returns at once unless the app is debuggable, as §9 prescribes for ours.
