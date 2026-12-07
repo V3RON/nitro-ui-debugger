@@ -53,21 +53,35 @@ export async function check(what: string, body: () => Promise<string | void> | s
 
 const cleanups: { what: string; task: () => unknown }[] = []
 let cleaning: Promise<void> | undefined
+// Clean-ups registered after the clean-up started (the body still running after a signal); awaited before exit.
+const late: Promise<void>[] = []
 
-export const defer = (what: string, task: () => unknown) => void cleanups.push({ what, task })
+async function cleanOne(what: string, task: () => unknown): Promise<void> {
+  try {
+    await task()
+    log(`done: ${what}`)
+  } catch (error) {
+    fail(`clean-up: ${what}`, error)
+  }
+}
+
+export const defer = (what: string, task: () => unknown) => {
+  if (cleaning) late.push(cleanOne(what, task))
+  else cleanups.push({ what, task })
+}
+
+/** Throws once the clean-up has started, so a body still running after a signal starts nothing new. */
+export function expectRunning(): void {
+  if (cleaning) throw new Failure('stopped: the clean-up has started')
+}
 
 function cleanUp(): Promise<void> {
   return (cleaning ??= (async () => {
     section('clean-up')
-    for (const { what, task } of cleanups.splice(0).reverse()) {
-      try {
-        await task()
-        log(`done: ${what}`)
-      } catch (error) {
-        fail(`clean-up: ${what}`, error)
-      }
-    }
-  })())
+    for (const { what, task } of cleanups.splice(0).reverse()) await cleanOne(what, task)
+  })()).then(async () => {
+    await Promise.all(late)
+  })
 }
 
 /** Runs a script: whatever happens, its clean-up runs, and it exits non-zero after any failure. */
@@ -100,6 +114,7 @@ export async function main(body: () => Promise<void>): Promise<never> {
 export type Output = { code: number; stdout: string; stderr: string }
 
 export async function sh(command: string[], options: { cwd?: string; env?: Record<string, string> } = {}): Promise<Output> {
+  expectRunning()
   const child = Bun.spawn(command, {
     cwd: options.cwd ?? repo,
     env: { ...process.env, ...options.env },
@@ -130,6 +145,7 @@ export async function waitFor<T>(
 ): Promise<T> {
   const deadline = Date.now() + timeoutMs
   for (;;) {
+    expectRunning()
     const value = await poll()
     if (value !== undefined && value !== false) return value
     expect(Date.now() < deadline, `timed out after ${timeoutMs / 1000} s waiting for ${what}`)
@@ -171,6 +187,7 @@ async function nativeBuild(command: string[], logName: string): Promise<void> {
   const logFile = join(cache, logName)
   log(`${command.join(' ')} (log: ${relative(repo, logFile)})`)
   const started = Date.now()
+  expectRunning()
   const child = Bun.spawn(command, {
     cwd: app,
     // A single-use Gradle daemon, so no process outlives the build.
@@ -312,6 +329,7 @@ export class Emulator {
     while (attached.some((line) => line.startsWith(`emulator-${port}`)) || (await listeners(port)).length > 0) port += 2
     const emulator = new Emulator(avd, `emulator-${port}`)
     const output = join(cache, 'emulator.log')
+    expectRunning()
     const child = Bun.spawn(
       [
         join(sdk, 'emulator/emulator'),
@@ -397,6 +415,7 @@ export class DevServer {
       rows: 50,
       data: (_terminal, bytes) => appendFileSync(output, Bun.stripANSI(new TextDecoder().decode(bytes))),
     })
+    expectRunning()
     const child = Bun.spawn(['bunx', 'nitro-ui', 'start'], { cwd: app, terminal })
     const server = new DevServer(child, terminal)
     defer('stop the dev server', () => server.stop())
@@ -617,7 +636,7 @@ export async function unzipApk(apk: string): Promise<string> {
 export const debuggerSymbols: [what: string, pattern: RegExp][] = [
   ['nitro_debug_api_v1', /\b_?nitro_debug_api_v1\b/],
   ['core or link', /(?<!app::)\bnitrodebugger::/],
-  ['iOS socket or loader', /NitroDebugger(Socket|Loader)/],
+  ['iOS socket or loader', /NitroDebugger(Socket|Loader|Connection)|_OBJC_CLASS_\$_NitroDebugger\w+/],
   ['Android JNI', /Java_com_margelo_nitro_app_nitrodebugger_/],
   ['yyjson', /\bnd_yyjson/],
 ]

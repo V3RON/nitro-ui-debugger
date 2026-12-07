@@ -1,7 +1,7 @@
 // The Release gate (SPEC §9) on a simulator and an emulator: nothing of the debugger in the native code or in
 // the JS, and a Release app that connects to nothing while a hub's port listens.
 //
-//   bun scripts/e2e-release.ts [--ios | --android] [--skip-build] [--avd Pixel_8]
+//   bun scripts/e2e-release.ts [--ios | --android] [--skip-build] [--no-controls] [--avd Pixel_8]
 //
 // With the Debug apps scripts/e2e.ts kept in apps/example/.nitro/e2e, every check also has a control: the same
 // search finds the debugger in the Debug build, and the Debug app connects to the same port with the same
@@ -19,10 +19,12 @@ import {
   cache,
   check,
   createSimulator,
+  debuggerSymbols,
   debuggerSymbolsIn,
   defer,
   Emulator,
   expect,
+  fail,
   filesHolding,
   filesUnder,
   hubPort,
@@ -52,9 +54,13 @@ const { values: flags } = parseArgs({
     ios: { type: 'boolean', default: false },
     android: { type: 'boolean', default: false },
     'skip-build': { type: 'boolean', default: false },
+    // Without it, a missing Debug build fails the gate: a check whose control didn't run proves nothing.
+    'no-controls': { type: 'boolean', default: false },
     avd: { type: 'string', default: 'Pixel_8' },
   },
 })
+const noControl = (what: string) =>
+  flags['no-controls'] ? skip(what) : fail(what, 'run scripts/e2e.ts first to keep the Debug builds, or pass --no-controls')
 const ios = flags.ios || !flags.android
 const android = flags.android || !flags.ios
 
@@ -104,10 +110,15 @@ async function checkSymbols(platform: string, files: string[], debugFiles: strin
     const names = files.map((file) => file.split('/').at(-1))
     return `${listing.split('\n').length} symbols of ${names.join(', ')}; only the empty HybridObject`
   })
-  if (!debugFiles) return skip(`${platform} control: no Debug build kept to search`)
+  if (!debugFiles) return noControl(`${platform} control: no Debug build kept to search`)
   await check(`${platform} control: the same search finds them in the Debug build`, async () => {
     const found = debuggerSymbolsIn(await symbols(debugFiles, isAndroid))
-    expect(found.length >= 3, `found only ${found.join('; ') || 'nothing'}`)
+    // Every pattern that applies to this platform must find something, or it could have gone stale.
+    const needed = debuggerSymbols
+      .map(([what]) => what)
+      .filter((what) => what !== (isAndroid ? 'iOS socket or loader' : 'Android JNI') && !(isAndroid && what === 'yyjson'))
+    const missing = needed.filter((what) => !found.some((entry) => entry.startsWith(`${what} (`)))
+    expect(missing.length === 0, `no match for ${missing.join(', ')}; found ${found.join('; ') || 'nothing'}`)
     return found.map((entry) => entry.split(' (')[0]).join(', ')
   })
 }
@@ -125,7 +136,7 @@ async function checkJS(platform: string, directory: string, debugDirectory: stri
     const where = holders.map((file) => relative(directory, file)).join(', ')
     return `${files.length} files searched (the app's JS is in ${where}), none of ${jsMarkers.length} markers`
   })
-  if (!debugDirectory) return skip(`${platform} control: no Debug build kept to search`)
+  if (!debugDirectory) return noControl(`${platform} control: no Debug build kept to search`)
   await check(`${platform} control: the same search finds them in the Debug build`, async () => {
     const found = await filesHolding(filesUnder(debugDirectory), jsMarkers)
     const missing = jsMarkers.filter((marker) => found.get(marker)!.length === 0)
@@ -158,7 +169,7 @@ async function iosGate(sim: Simulator, release: string, debug: string | undefine
       return `${listener.connections} connection(s) to ${hubPort}`
     })
     await terminateIOS(sim)
-  } else skip('iOS control: no Debug app kept to connect with')
+  } else noControl('iOS control: no Debug app kept to connect with')
   await installIOS(sim, release)
   await Bun.sleep(500)
   listener.connections = 0
@@ -207,7 +218,7 @@ async function androidGate(release: string, debug: string | undefined) {
       return `${listener.connections} connection(s) to ${hubPort}`
     })
     await emulator.stop()
-  } else skip('Android control: no Debug app kept to connect with')
+  } else noControl('Android control: no Debug app kept to connect with')
   await emulator.install(release)
   await Bun.sleep(500)
   listener.connections = 0
