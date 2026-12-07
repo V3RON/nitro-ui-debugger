@@ -22,6 +22,8 @@
 /** Debug only, like everything here (SPEC §9). */
 static NSString* const kSavedHubURLKey = @"NitroDebuggerHubURL";
 static const int64_t kRetryDelaySeconds = 2;
+// SPEC-GAP: §6.2 gives no time limit for one attempt. As on Android, it covers resolving, connecting and upgrading.
+static const int64_t kAttemptSeconds = 5;
 
 /** One task, from `resume` until it is dropped. Only touched on the socket's queue. */
 @interface NitroDebuggerConnection : NSObject {
@@ -164,6 +166,14 @@ NSURL* webSocketURL(NSString* string) {
   connection->_task.maximumMessageSize = nitrodebugger::kMaxFrameBytes;
   _current = connection;
   [connection->_task resume];
+  // The session's own timeout is 60 s, and no retry is due while an attempt is pending.
+  dispatch_after(dispatch_time(DISPATCH_TIME_NOW, kAttemptSeconds * NSEC_PER_SEC), _queue, ^{
+    if (self->_current != connection || connection->_connection != 0) return;
+    [self lost:connection
+          code:NSURLSessionWebSocketCloseCodeGoingAway
+        reason:@""
+           why:[NSString stringWithFormat:@"no answer in %lld s", kAttemptSeconds]];
+  });
 }
 
 /** Closes a socket and tells the core. Does not reconnect. */

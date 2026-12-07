@@ -32,7 +32,8 @@ public:
 
   /**
    * Sends a WebSocket ping. A socket under a link must implement it, since the
-   * link measures what is unsent by the pongs (SPEC §5.4):
+   * link measures what is unsent by the pongs (SPEC §5.4) and tells a dead
+   * socket by their absence (§5.1):
    * - the ping goes out after every message passed to `sendText` and
    *   `sendBinary` before it, and is never dropped while the socket is open;
    * - every pong is reported with `Core::transportPong`. A missed one can leave
