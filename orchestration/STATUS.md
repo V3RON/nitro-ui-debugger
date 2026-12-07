@@ -4,7 +4,7 @@ Last update: 2026-12-07. **Orchestration running.** Repo: https://github.com/V3R
 
 ## Next step
 
-Wave 2: T1, T2, T3 merged (wire + ABI frozen). T4 implementing; T7 fix round 1. T8 merged. At the T4/T7 merges, wire T7's `BlobSink` to T4's blob helper. Then wave 3: T5 → T6 (devices, one at a time).
+Wave 2: T1, T2, T3 merged (wire + ABI frozen). T4 implementing; T7 in review r2. T8 merged. At the T4/T7 merges, wire T7's `BlobSink` to T4's blob helper. Then wave 3: T5 → T6 (devices, one at a time).
 
 ## Tasks
 
@@ -17,7 +17,7 @@ Wave 2: T1, T2, T3 merged (wire + ABI frozen). T4 implementing; T7 fix round 1. 
 | T4 | implementing | task/T4-link-cpp | `wave2-T4-r0` | 0 | brief: briefs/T4.md |
 | T5 | blocked (T3, T4, T7) | | | | |
 | T6 | blocked (T3, T4, T7) | | | | |
-| T7 | fixing (round 1) | task/T7-fix1 (from task/T7-js) | `wave2-T7-r0`; reviewer `rev-T7-r1`; fixer `wave2-T7-r1fix` | 1 | CHANGES_REQUIRED (reviews/T7-r1.md): BlobSink::open must get the request. Old NitroDebugger placeholder → T5 removes it with a native build |
+| T7 | in review (round 2) | task/T7-fix1 | `wave2-T7-r0`, fixer `wave2-T7-r1fix`; reviewers `rev-T7-r1`, `rev-T7-r2` | 2 | fix report in (e39edbb); 93 host tests. T4 wiring: `ChannelBlobSink<Core>` over `Core::openChannel` in BlobSinkWiring.cpp (3 steps in the fix report). Old NitroDebugger placeholder → T5 |
 | T8 | done | main | `wave2-T8-r0`, fixer `wave2-T8-r1fix`; reviewers `rev-T8-r1`, `rev-T8-r2` | 2 | PASS r2 (reviews/T8-r2.md); orchestrator fixed late disable on a moved key; merged |
 | T9 | blocked (T5–T8) | | | | |
 | T10 | blocked (T9) | | | | |
