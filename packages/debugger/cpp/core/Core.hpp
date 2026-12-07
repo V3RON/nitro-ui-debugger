@@ -43,6 +43,8 @@ public:
   void setIdentity(Identity identity);
   /** Where log lines go; stderr until set. */
   void setLogger(std::function<void(const std::string&)> log);
+  /** Writes one line there. */
+  void log(const std::string& message);
   /** Must be set before the first socket opens. */
   void setLinkLayer(std::shared_ptr<LinkLayer> link);
   /** Opens a socket to a hub URL. It owns reconnects and the saved URL. */
@@ -57,8 +59,35 @@ public:
   uint64_t transportOpened(std::shared_ptr<Transport> transport, const std::string& url);
   void transportText(uint64_t connection, std::string text);
   void transportBinary(uint64_t connection, std::vector<uint8_t> frame);
+  /** A pong for a ping the link sent (see Transport::sendPing). */
+  void transportPong(uint64_t connection, std::optional<std::string> payload = std::nullopt);
   /** Calls for an older connection are ignored. */
   void transportClosed(uint64_t connection);
+
+  // ---- Channels (SPEC §5.4, §5.5), for native domains ----
+  //
+  // They need a link (cpp/link, `installDeviceLink`). A device opens channels
+  // only in reply to a tool's request, so each of these takes that request: the
+  // channel goes on the socket it came from. All three fail for a request from
+  // `call` on this device, or once that socket is gone.
+
+  /**
+   * A new channel to send on. Name its id in the reply:
+   * `respond(Result::success(R"({"body":{"channel":0}})", {channel->id()}))`.
+   * The hub must see that reply within 30 s. Null also when 64 channels this
+   * device opened are still open.
+   */
+  std::shared_ptr<Channel> openChannel(const Request& request);
+  /** A channel the request named in `channels[]`, once; null if it is gone. Accept it within 30 s. */
+  std::shared_ptr<Channel> acceptChannel(const Request& request, const std::string& id);
+  /**
+   * Sends `bytes` on a new channel and ends it, and stops the other direction,
+   * so the slot frees without the reader doing anything. Returns the id for the reply's
+   * `channels[]`, or nothing where `openChannel` returns null. The bytes are the
+   * link's from here: they go out as the hub reads, even if the caller or its JS
+   * runtime is gone.
+   */
+  std::optional<std::string> sendBlob(const Request& request, std::vector<uint8_t> bytes);
 
   // ---- Native domains ----
 

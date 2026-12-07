@@ -23,7 +23,7 @@ class Core;
 struct BlobChannel {
   /** What the reply lists in `channels[]`. */
   std::string id;
-  /** Sends all of the bytes and ends the channel. */
+  /** Sends all of the bytes and ends the channel. The reply naming it follows. */
   std::function<void(std::vector<uint8_t> bytes)> send;
   /** Resets the channel: no reply is going to name it. */
   std::function<void()> abort;
@@ -46,7 +46,7 @@ public:
 
 /**
  * The sink over anything whose `openChannel(request)` returns a link channel
- * (`id`, `write`, `end`, `abort`) or null. `opener` must outlive the sink.
+ * (`id`, `write`, `end`, `stop`, `abort`) or null. `opener` must outlive the sink.
  */
 template <typename Opener>
 class ChannelBlobSink final : public BlobSink {
@@ -60,6 +60,8 @@ public:
                        [channel](std::vector<uint8_t> bytes) {
                          channel->write(std::move(bytes));
                          channel->end();
+                         // A blob is never read back: without this its slot would wait for the reader.
+                         channel->stop();
                        },
                        [channel] { channel->abort(); }};
   }

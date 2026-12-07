@@ -368,6 +368,13 @@ struct Core::Impl : std::enable_shared_from_this<Core::Impl> {
     for (auto& completion : failed) complete(std::move(completion), result);
   }
 
+  /** The link, if `connection` is the current socket. */
+  std::shared_ptr<LinkLayer> linkFor(uint64_t from) {
+    std::lock_guard lock(mutex);
+    if (from == 0 || from != connection) return nullptr;
+    return link;
+  }
+
   /** Runs a registered handler. Routing thread only. */
   void invokeHandler(const SlotPtr<Handler>& slot, const Request& request, const Responder& respond) {
     try {
@@ -463,7 +470,7 @@ struct Core::Impl : std::enable_shared_from_this<Core::Impl> {
       }
     }
     if (!slot) return respond(Result::failure(ErrorCode::TargetUnavailable, "no domain " + method->domain));
-    invokeHandler(slot, Request{*message.method, message.params, message.channels}, respond);
+    invokeHandler(slot, Request{*message.method, message.params, message.channels, from}, respond);
   }
 
   /** Routing thread only. */
@@ -562,6 +569,12 @@ Core::Core(Options options) : _impl(std::make_shared<Impl>(std::move(options))) 
 
 Core::~Core() {
   _impl->thread.stop();
+  std::shared_ptr<LinkLayer> link;
+  {
+    std::lock_guard lock(_impl->mutex);
+    link = _impl->link;
+  }
+  if (link) link->shutdown();
 }
 
 Core& Core::shared() {
@@ -581,6 +594,10 @@ void Core::setIdentity(Identity identity) {
 void Core::setLogger(std::function<void(const std::string&)> log) {
   std::lock_guard lock(_impl->mutex);
   _impl->log = std::move(log);
+}
+
+void Core::log(const std::string& message) {
+  _impl->note(message);
 }
 
 void Core::setLinkLayer(std::shared_ptr<LinkLayer> link) {
@@ -683,6 +700,33 @@ void Core::transportClosed(uint64_t connection) {
   }
 }
 
+void Core::transportPong(uint64_t connection, std::optional<std::string> payload) {
+  const auto link = _impl->linkFor(connection);
+  if (!link) return;
+  _impl->thread.post([link, connection, payload = std::move(payload)]() mutable {
+    link->pong(connection, std::move(payload));
+  });
+}
+
+std::shared_ptr<Channel> Core::openChannel(const Request& request) {
+  const auto link = _impl->linkFor(request.connection);
+  return link ? link->openChannel(request.connection) : nullptr;
+}
+
+std::shared_ptr<Channel> Core::acceptChannel(const Request& request, const std::string& id) {
+  const auto link = _impl->linkFor(request.connection);
+  return link ? link->acceptChannel(request.connection, id) : nullptr;
+}
+
+std::optional<std::string> Core::sendBlob(const Request& request, std::vector<uint8_t> bytes) {
+  const auto channel = openChannel(request);
+  if (!channel) return std::nullopt;
+  channel->write(std::move(bytes));
+  channel->end();
+  channel->stop();
+  return channel->id();
+}
+
 bool Core::registerDomain(const std::string& name, int version, Handler handler) {
   return _impl->registerDomain(name, version, 0, std::move(handler));
 }
@@ -755,7 +799,7 @@ void Core::call(const std::string& method, const std::optional<std::string>& par
   const int64_t id = impl.nextCall++;
   if (local) {
     impl.calls.emplace(id, Call{std::move(completion), 0, 0});
-    Request request{method, params.value_or("null"), {}};
+    Request request{method, params.value_or("null"), {}, 0};
     impl.thread.post([&impl, id, request = std::move(request), name = *name] { impl.serveCall(id, request, name); });
   } else {
     if (impl.connection == 0) {
