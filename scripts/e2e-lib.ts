@@ -1,5 +1,6 @@
 // What the end-to-end scripts share: reporting and clean-up, this machine's simulators and emulator, native
 // builds, the dev server under a pty, and a tool connection to the hub. No dependencies beyond Bun.
+import { AsyncLocalStorage } from 'node:async_hooks'
 import { existsSync, mkdirSync, readdirSync, rmSync, statfsSync, appendFileSync } from 'node:fs'
 import { cp, readFile, stat } from 'node:fs/promises'
 import { homedir } from 'node:os'
@@ -56,9 +57,12 @@ let cleaning: Promise<void> | undefined
 // Clean-ups registered after the clean-up started (the body still running after a signal); awaited before exit.
 const late: Promise<void>[] = []
 
+// Marks the clean-up's own work, which may still run commands after the body has been stopped.
+const inCleanUp = new AsyncLocalStorage<true>()
+
 async function cleanOne(what: string, task: () => unknown): Promise<void> {
   try {
-    await task()
+    await inCleanUp.run(true, task)
     log(`done: ${what}`)
   } catch (error) {
     fail(`clean-up: ${what}`, error)
@@ -70,9 +74,9 @@ export const defer = (what: string, task: () => unknown) => {
   else cleanups.push({ what, task })
 }
 
-/** Throws once the clean-up has started, so a body still running after a signal starts nothing new. */
+/** Throws in the body once the clean-up has started, so a body still running after a signal starts nothing new. */
 export function expectRunning(): void {
-  if (cleaning) throw new Failure('stopped: the clean-up has started')
+  if (cleaning && !inCleanUp.getStore()) throw new Failure('stopped: the clean-up has started')
 }
 
 function cleanUp(): Promise<void> {
