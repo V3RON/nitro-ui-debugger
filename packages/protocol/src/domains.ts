@@ -55,9 +55,17 @@ export type TargetDestroyedParams = {
   generation: number
 }
 
-export type TargetCreatedParams = TargetDestroyedParams & {
-  /** The JS domains of this runtime (§5.3). */
-  domains: DomainInfo[]
+/** Marks a new runtime only; its JS domains follow as `Device.domainAdded` (§5.3). */
+export type TargetCreatedParams = TargetDestroyedParams
+
+/** `target` and `generation` are set for JS domains and absent for native ones (§5.3). */
+export type DomainAddedParams = DomainInfo & {
+  target?: 'js'
+  generation?: number
+}
+
+export type DomainRemovedParams = {
+  name: string
 }
 
 // Hub
@@ -76,8 +84,11 @@ export type HubRegisterDomainParams = {
   name: string
 }
 
-// SPEC-GAP: §7.5 lists a `targets` field without its element shape; this mirrors `Target.created`.
-export type TargetInfo = TargetCreatedParams
+// SPEC-GAP: §7.5 lists a `targets` field without its element shape. The hub assembles `domains` from
+// `Device.domainAdded` / `domainRemoved` (§5.3).
+export type TargetInfo = TargetCreatedParams & {
+  domains: DomainInfo[]
+}
 
 export type DeviceInfo = {
   /** May carry a `#2`, `#3`… suffix when two live devices share a key (§4.3). */
@@ -138,7 +149,8 @@ export type RequestMap = {
 
 export type EventMap = {
   'Device.hello': HelloParams
-  'Device.domainAdded': DomainInfo
+  'Device.domainAdded': DomainAddedParams
+  'Device.domainRemoved': DomainRemovedParams
   'Target.created': TargetCreatedParams
   'Target.destroyed': TargetDestroyedParams
   // SPEC-GAP: §5.3 gives `Hub.broadcast` no params shape.

@@ -143,13 +143,13 @@ type ErrorCode = 'TargetUnavailable' | 'MethodNotFound' | 'InvalidParams' | 'Tim
 | Domain | Owner | Methods / events |
 |---|---|---|
 | `Device` | native core | `hello` (event, first message after connect) [S-3]; `state` [S-3] |
-| `Target` | native core | `created` / `destroyed` events `{ target: "js", generation }` [S-5] |
+| `Target` | native core | `created` / `destroyed` events `{ target: "js", generation }` [S-5]; no domain list |
 | `Hub` | hub | `broadcast` event [S-11]; `time` [S-11]; `listDevices`, `deviceAdded`/`Removed`, `registerDomain` (tools) [design] |
 | `Log`, `Screenshot` | native core | [design]. The only other domains in v1 (§12.6). `Network` and `ViewTree` are reserved names with nothing defined; they come after v1. |
 
 Third-party domains: `[A-Z][A-Za-z0-9]*` with a vendor prefix (`MMKVStorage`). The names above are reserved. Registering a name twice fails: `register_domain` returns -1 [design; the spike returned 0 for first registrations, S-9].
 
-Each domain declares a version. `Target.created` lists the JS domains with their versions [design].
+Each domain declares a version [design].
 
 **`Device.hello`** is the device's first message on every socket [design; the spike sent a subset, S-3]:
 
@@ -161,10 +161,15 @@ Each domain declares a version. `Target.created` lists the JS domains with their
       platform: 'ios' | 'android', appId: string, stableId: string,   // stableId feeds deviceKey (§4.3)
       name: string, model: string, osVersion: string,
       simulatorUdid?: string, avdName?: string, pid: number },        // labels only
-    domains: { name: string; version: number }[] } }                   // native domains registered so far
+    domains: { name: string; version: number }[] } }                   // native domains registered so far (JS ones follow as Device.domainAdded)
 ```
 
-Native domains registered after `hello` are announced with `Device.domainAdded { name, version }` [design].
+**Domain announcements** [design; decided 2026-12-07, D-8]:
+- Every domain registered after `hello`, native or JS, is announced with `Device.domainAdded { name, version, target?, generation? }`. JS domains carry `target: "js"` and the runtime's `generation`; native ones leave both out. The hub uses the owner for the JS timeout (§7.5) and for `Hub.listDevices` targets.
+- When a newer runtime registers a name the device already lists, the `domainAdded` moves the domain to the new owner.
+- `Device.domainRemoved { name }` is sent when a native domain is unregistered (`unregister_domain`, §8.1) and for each JS domain dropped when its runtime ends, before `Target.destroyed`.
+- `Target.created` / `Target.destroyed` mark runtimes only; they carry no domain list.
+- **Enables are kept by name.** The device accepts `<Domain>.enable` / `disable` for any valid domain name, registered or not, and an owner that registers later is told the current state. Enables are cleared when the socket drops; after every `hello` the hub sends `enable` again for each domain of that device that still has subscribers.
 
 **Enabling events.** A tool sends `<Domain>.enable` / `<Domain>.disable` for one device. The hub counts subscribers per device and domain. It forwards `enable` to the device only for the first subscriber and `disable` only after the last one leaves. A tool that disconnects counts as disabling everything it enabled. The device core keeps the set of enabled domains, tells the domain owner when it changes (§8.1), and still sends events for domains nobody enabled only if the owner asks to. The hub drops events with no subscribers [design].
 
@@ -367,7 +372,7 @@ The spike hub covered the device side of this [S-3, S-11]; tool sockets and rout
 - **Requests to a device** must carry `device`; without it the hub answers `InvalidParams`.
 - **Request ids.** The hub rewrites the request `id` to its own counter on that device's link and maps the response back to the tool's `id`. Several tools can therefore all send `id: 1` to one device. Responses from the device are matched only through this map.
 - **Requests from a device** to domains a tool registered with `Hub.registerDomain { name }` go to that tool, with the same id remapping. If no tool registered the domain, the hub answers `TargetUnavailable`.
-- **Timeouts:** the hub answers `Timeout` if a device doesn't reply within 10 s, or within 5 s for JS domains, which can be stuck behind a busy JS thread (§6.5). A late reply is dropped. A device's own requests to the hub or tools time out after 10 s on the device.
+- **Timeouts:** the hub answers `Timeout` if a device doesn't reply within 10 s, or within 5 s for JS domains (known from `Device.domainAdded`, §5.3), which can be stuck behind a busy JS thread (§6.5). A late reply is dropped. A device's own requests to the hub or tools time out after 10 s on the device.
 - **Disconnects:** when a device disconnects, the hub fails its pending requests with `TargetUnavailable` and aborts its relayed channels.
 - **Who may connect:** `/tool` accepts only connections whose `Origin` is missing or is localhost, as React Native's proxy does for debuggers ([src] `@react-native/dev-middleware/dist/inspector-proxy/InspectorProxy.js:26-31,369-387`).
 
@@ -591,5 +596,7 @@ Code and how to rerun: [`spikes/link/README.md`](spikes/link/README.md). Raw out
 
 ### C.1 Clarifications during the build
 
-- **Protocol payloads the spec left open (T2, D-6):** `Hub.time` → `{ now }` (ms since the epoch); `Hub.deviceAdded` → the device info, `Hub.deviceRemoved` → `{ deviceKey }`; `Hub.listDevices` `targets` → `{ target: "js", generation, domains }[]`; `Log.entry` → `{ level, message, timestamp }` with levels `trace`, `debug`, `log`, `info`, `warn`, `error`; `Screenshot.capture` → `{ image: { channel }, format: "png", width, height }`; `Device.state` is an open object.
+- **Domain announcements (D-8, user decision):** `Device.domainAdded` carries the owner for JS domains; new `Device.domainRemoved { name }`; `Target.*` without domain lists; enables kept by name (§5.3).
+- **Protocol payloads the spec left open (T2, D-6; accepted by the user):** `Hub.time` → `{ now }` (ms since the epoch); `Hub.deviceAdded` → the device info, `Hub.deviceRemoved` → `{ deviceKey }`; `Hub.listDevices` `targets` → `{ target: "js", generation, domains }[]` (the hub assembles `domains` from the announcements); `Log.entry` → `{ level, message, timestamp }` with levels `trace`, `debug`, `log`, `info`, `warn`, `error`; `Screenshot.capture` → `{ image: { channel }, format: "png", width, height }`; `Device.state` is an open object.
 - **Envelope validation (T2):** ids are safe integers; a field of another message kind is refused, except `result: null` next to an `error`, which counts as absent. A refused message keeps its `id` so the hub can answer it. A `Device.hello` whose `protocol` differs is a version mismatch (4001) whatever its `link` holds. Domain names in `hello` are unique.
+- **C ABI contract details (T3):** `reply`'s error text may start with `<Code>: ` to pick the error code (otherwise `Internal`); `on_result`'s `error_message` is always `<Code>: <text>`. A `call` to a domain on this device needs no connection; any other `call` while disconnected fails at once (§8.1 "Delivery"). C ABI domains are version 1. The core answers `<Domain>.enable`/`disable` itself; handlers never see them.

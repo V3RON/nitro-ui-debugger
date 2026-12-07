@@ -29,7 +29,12 @@ const messages = [
   hello,
   { method: 'Device.domainAdded', params: { name: 'Sample', version: 1 } } satisfies TypedEvent<'Device.domainAdded'>,
   { id: 1, method: 'Device.state' } satisfies TypedRequest<'Device.state'>,
-  { method: 'Target.created', params: { target: 'js', generation: 1, domains: [] } } satisfies TypedEvent<'Target.created'>,
+  { method: 'Target.created', params: { target: 'js', generation: 1 } } satisfies TypedEvent<'Target.created'>,
+  {
+    method: 'Device.domainAdded',
+    params: { name: 'AppState', version: 1, target: 'js', generation: 2 },
+  } satisfies TypedEvent<'Device.domainAdded'>,
+  { method: 'Device.domainRemoved', params: { name: 'AppState' } } satisfies TypedEvent<'Device.domainRemoved'>,
   { method: 'Target.destroyed', params: { target: 'js', generation: 1 } } satisfies TypedEvent<'Target.destroyed'>,
   { method: 'Hub.broadcast', params: { n: 1 } } satisfies TypedEvent<'Hub.broadcast'>,
   { id: 1, method: 'Hub.hello', params: { name: 'cli' } } satisfies TypedRequest<'Hub.hello'>,
