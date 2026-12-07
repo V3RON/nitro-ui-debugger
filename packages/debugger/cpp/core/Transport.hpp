@@ -14,6 +14,10 @@ namespace nitrodebugger {
  *
  * `sendText` and `sendBinary` must not call back into the Core before they
  * return: the core may hold its lock around them. `close` may.
+ *
+ * Lock order: never call into the Core while holding a lock that `sendText`,
+ * `sendBinary` or `connected` also take. The core calls `sendText` under its own
+ * lock, so the opposite order deadlocks.
  */
 class Transport {
 public:
@@ -23,6 +27,11 @@ public:
   virtual void close(uint16_t code, const std::string& reason) = 0;
 };
 
+/**
+ * Lock order, as for Transport: never call into the Core while holding a lock
+ * that `sendText`, `sendBinary` or `connected` also take, including the ones of
+ * the wrapper `connected` returns.
+ */
 class LinkLayer {
 public:
   virtual ~LinkLayer() = default;

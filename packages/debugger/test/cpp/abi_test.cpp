@@ -129,6 +129,85 @@ TEST(abi_strings_are_copied_on_the_way_in_and_checked) {
   CHECK(h.sent().empty());
 }
 
+TEST(abi_names_are_copied_by_registrations) {
+  Abi h;
+  Seen seen;
+  seen.core = &h.core;
+  std::string domain = "Acme";
+  std::string event = "Hub.broadcast";
+  std::string toggle = "AcmeToggle";
+  CHECK_EQ(h.api->register_domain(domain.c_str(), keepReply, &seen), 0);
+  CHECK(h.api->subscribe(event.c_str(), onEvent, &seen) > 0);
+  h.api->set_enabled_listener(toggle.c_str(), onEnabled, &seen);
+  for (std::string* buffer : {&domain, &event, &toggle}) std::fill(buffer->begin(), buffer->end(), 'x');
+
+  h.open();
+  CHECK(contains(h.only(), "\"domains\":[{\"name\":\"Acme\",\"version\":1}]"));
+  h.receive("{\"id\":1,\"method\":\"Acme.x\"}");
+  h.receive("{\"method\":\"Hub.broadcast\"}");
+  h.receive("{\"id\":2,\"method\":\"AcmeToggle.enable\"}");
+  CHECK_EQ(seen.take(), (std::vector<std::string>{"Acme.x null", "Hub.broadcast null", "1"}));
+}
+
+TEST(abi_a_local_call_copies_its_strings_before_it_is_served) {
+  Abi h;
+  Seen seen;
+  seen.core = &h.core;
+  third_party_bind();
+  std::promise<void> release;
+  auto released = release.get_future().share();
+  h.core.routingThread().post([released] { released.wait(); });
+  std::string method = "AcmeSample.echo";
+  std::string params = "{\"s\":\"zażółć\"}";
+  h.api->call(method.c_str(), params.c_str(), onResult, &seen);
+  std::fill(method.begin(), method.end(), 'x');
+  std::fill(params.begin(), params.end(), 'x');
+  release.set_value();
+  h.settle();
+  CHECK_EQ(seen.take(), std::vector<std::string>{"ok {\"s\":\"zażółć\"}"});
+}
+
+TEST(abi_register_and_unregister_are_announced) {
+  Abi h;
+  Seen seen;
+  seen.core = &h.core;
+  h.connect();
+  CHECK_EQ(h.api->register_domain("Acme", keepReply, &seen), 0);
+  CHECK_EQ(h.only(), "{\"method\":\"Device.domainAdded\",\"params\":{\"name\":\"Acme\",\"version\":1}}");
+  CHECK_EQ(h.api->unregister_domain("Acme"), 0);
+  CHECK_EQ(h.only(), "{\"method\":\"Device.domainRemoved\",\"params\":{\"name\":\"Acme\"}}");
+  CHECK_EQ(h.api->unregister_domain("Acme"), -1);
+  CHECK(h.sent().empty());
+}
+
+TEST(abi_a_domain_enabled_before_it_registers_is_told_so) {
+  Abi h;
+  Seen seen;
+  seen.core = &h.core;
+  h.connect();
+  h.receive("{\"id\":1,\"method\":\"Acme.enable\"}");
+  CHECK_EQ(h.only(), "{\"id\":1,\"result\":{}}");
+  CHECK_EQ(h.api->register_domain("Acme", keepReply, &seen), 0);
+  CHECK_EQ(h.api->is_enabled("Acme"), 1);
+  h.api->set_enabled_listener("Acme", onEnabled, &seen);
+  h.settle();
+  CHECK_EQ(seen.take(), std::vector<std::string>{"1"});
+}
+
+TEST(abi_malformed_names_are_refused_by_call_and_subscribe) {
+  Abi h;
+  Seen seen;
+  seen.core = &h.core;
+  h.connect();
+  CHECK_EQ(h.api->subscribe("acme.x", onEvent, &seen), -1);
+  h.api->call("acme.lower", nullptr, onResult, &seen);
+  h.settle();
+  const auto results = seen.take();
+  CHECK_EQ(results.size(), 1u);
+  CHECK(results[0].starts_with("MethodNotFound: "));
+  CHECK(h.sent().empty());
+}
+
 TEST(abi_reply_works_later_from_any_thread_and_only_once) {
   Abi h;
   Seen seen;

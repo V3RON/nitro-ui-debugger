@@ -37,9 +37,9 @@ public:
   void postAfter(std::chrono::milliseconds delay, Task task);
   TimePoint now() const { return _clock(); }
   bool isCurrent() const { return std::this_thread::get_id() == _threadId; }
-  /** Re-reads the clock. Needed only after a test moves its own clock. */
+  /** Re-reads the clock. Needed only after a test moves its own clock. A test seam, kept on purpose. */
   void wake();
-  /** Blocks until nothing is queued, running or due. Never call it on this thread. */
+  /** Blocks until nothing is queued, running or due. Never call it on this thread. A test seam, kept on purpose. */
   void waitIdle();
   /** Drops what is queued and joins the thread. Never call it on this thread. */
   void stop();

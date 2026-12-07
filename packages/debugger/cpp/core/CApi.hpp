@@ -7,7 +7,12 @@ namespace nitrodebugger {
 
 class Core;
 
-/** Points the C ABI at another core, for host tests. Null means Core::shared(). */
+/**
+ * Points the C ABI at another core. Null means Core::shared().
+ *
+ * A test seam, compiled into the app on purpose (as are RoutingThread::wake and
+ * waitIdle): it costs one atomic load per ABI call.
+ */
 void setCApiCore(Core* core);
 
 } // namespace nitrodebugger

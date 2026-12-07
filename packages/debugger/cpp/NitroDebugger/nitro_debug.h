@@ -38,6 +38,9 @@
  *     returns, the callback it removed is not running on another thread and
  *     will not run again. Because it waits for a running callback, do not hold
  *     a lock around it that the callback also takes.
+ *   - `unregister_domain` does not remove the domain's enabled listener. Remove
+ *     it with `set_enabled_listener(domain, NULL, NULL)` before freeing its
+ *     `user`.
  *
  * Delivery
  *   - `emit` while disconnected drops the event; events are best effort.
@@ -46,6 +49,11 @@
  *   - A `call` without a reply fails with `Timeout` after 10 s.
  *   - `on_result` runs exactly once. On success `error_message` is NULL; on
  *     failure `result_json` is NULL and `error_message` is `<Code>: <text>`.
+ *
+ * Enabling
+ *   - Tools enable domains by name, whether or not they are registered yet.
+ *   - A closed socket disables every domain. The hub enables them again after
+ *     it reconnects.
  *
  * Versions
  *   - Fields are only ever appended. Check `api->size` before using a field
@@ -80,11 +88,13 @@ typedef struct nd_api_v1 {
   void (*emit)(const char* domain, const char* event, const char* params_json);
 
   /* Listen for an event from the hub, e.g. "Hub.broadcast". Returns a
-   * subscription id greater than 0, or -1 if the arguments are invalid. */
+   * subscription id greater than 0, or -1 if the arguments are invalid, which
+   * includes an event not of the form `<Domain>.<event>`. */
   int (*subscribe)(const char* event, nd_listener_fn listener, void* user);
 
   /* Call `<Domain>.<method>` on this device, on the hub or on a tool.
-   * `params_json` and `on_result` may be NULL. */
+   * `params_json` and `on_result` may be NULL. A name not of that form fails
+   * with `MethodNotFound`. */
   void (*call)(const char* method, const char* params_json, nd_result_fn on_result, void* user);
 
   /* Returns 0, or -1 if not registered. */
@@ -97,8 +107,8 @@ typedef struct nd_api_v1 {
   int (*is_enabled)(const char* domain);
 
   /* Sets the one listener told when `domain` becomes enabled (1) or disabled
-   * (0). It is also told 1 at once if the domain is already enabled. A NULL
-   * `fn` removes the listener. */
+   * (0). If the domain is already enabled, it is also told 1 soon after, on the
+   * routing thread. A NULL `fn` removes the listener. */
   void (*set_enabled_listener)(const char* domain, void (*fn)(void* user, int enabled), void* user);
 } nd_api_v1;
 

@@ -26,9 +26,6 @@ struct DomainInfo {
   int version = 1;
 };
 
-/** `[{"name":…,"version":…}]` */
-std::string domainList(const std::vector<DomainInfo>& domains);
-
 std::string buildHello(const std::string& connectionId, const std::string& processId, const Identity& identity,
                        const std::vector<DomainInfo>& nativeDomains);
 

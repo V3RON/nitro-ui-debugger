@@ -67,6 +67,36 @@ TEST(native_domains_registered_after_hello_are_announced) {
   CHECK_EQ(h.only(), "{\"method\":\"Device.domainAdded\",\"params\":{\"name\":\"Late\",\"version\":3}}");
 }
 
+TEST(native_domains_unregistered_after_hello_are_announced) {
+  Harness h;
+  CHECK(h.core.registerDomain("Acme", 1, echo()));
+  h.connect();
+  CHECK(h.core.unregisterDomain("Acme"));
+  CHECK_EQ(h.only(), "{\"method\":\"Device.domainRemoved\",\"params\":{\"name\":\"Acme\"}}");
+  CHECK(!h.core.unregisterDomain("Acme"));
+  CHECK(h.sent().empty());
+  CHECK(h.core.registerDomain("Acme", 2, echo()));
+  CHECK_EQ(h.only(), "{\"method\":\"Device.domainAdded\",\"params\":{\"name\":\"Acme\",\"version\":2}}");
+
+  h.disconnect();
+  CHECK(h.core.unregisterDomain("Acme"));
+  h.open();
+  CHECK(contains(h.only(), "\"domains\":[]")); // nothing is replayed
+}
+
+TEST(negative_versions_are_refused) {
+  Harness h;
+  h.connect();
+  const int runtime = h.core.runtimeCreated();
+  h.sent();
+  CHECK(!h.core.registerDomain("Acme", -1, echo()));
+  CHECK(!h.core.registerJsDomain(runtime, "AppState", -1, echo()));
+  CHECK(h.sent().empty());
+  CHECK(h.core.registerDomain("Acme", 0, echo()));
+  CHECK(h.core.registerJsDomain(runtime, "AppState", 0, echo()));
+  CHECK_EQ(h.sent().size(), 2u);
+}
+
 TEST(connect_asks_the_connector_unless_already_connected_to_the_url) {
   Harness h;
   std::vector<std::string> asked;
@@ -118,6 +148,7 @@ TEST(unregistered_domains_stop_answering) {
   h.sent();
   CHECK(h.core.unregisterDomain("Acme"));
   CHECK(!h.core.unregisterDomain("Acme"));
+  h.sent();
   h.receive("{\"id\":1,\"method\":\"Acme.it\"}");
   CHECK_EQ(errorOf(h.only()), "TargetUnavailable");
   CHECK(h.core.registerDomain("Acme", 1, echo()));
@@ -164,6 +195,9 @@ TEST(routing_errors) {
   CHECK_EQ(errorOf(h.only()), "MethodNotFound");
   h.receive("{\"id\":4,\"method\":\"Target.enable\"}");
   CHECK_EQ(errorOf(h.only()), "MethodNotFound");
+  h.receive("{\"id\":5,\"method\":\"acme.enable\"}");
+  CHECK_EQ(errorOf(h.only()), "MethodNotFound");
+  CHECK(!h.core.isEnabled("acme"));
 }
 
 TEST(device_state_reports_the_registry) {
@@ -288,7 +322,9 @@ TEST(subscribers_get_the_events_they_asked_for_until_they_leave) {
     second.push_back(params);
   });
   CHECK(a > 0 && b > 0 && a != b);
-  CHECK_EQ(h.core.subscribe("nodot", [](const std::string&, const std::string&) {}), -1);
+  for (const char* event : {"nodot", "acme.x", "Ac-me.x", ".x", "Acme.", ""}) {
+    CHECK_EQ(h.core.subscribe(event, [](const std::string&, const std::string&) {}), -1);
+  }
   h.connect();
   h.receive("{\"method\":\"Hub.broadcast\",\"params\":{\"n\":1}}");
   h.receive("{\"method\":\"Hub.other\"}");
@@ -323,11 +359,41 @@ TEST(enable_and_disable_are_tracked_and_the_owner_is_told_of_changes) {
   CHECK(!h.core.isEnabled("Log"));
   CHECK_EQ(changes, (std::vector<std::string>{"on", "off"}));
   CHECK_EQ(handled, 0);
+}
 
-  h.sent();
-  h.receive("{\"id\":5,\"method\":\"Nobody.enable\"}");
-  CHECK_EQ(errorOf(h.only()), "TargetUnavailable");
-  CHECK(!h.core.isEnabled("Nobody"));
+TEST(a_domain_can_be_enabled_before_anyone_registers_it) {
+  Harness h;
+  h.connect();
+  h.receive("{\"id\":1,\"method\":\"AppState.enable\"}");
+  CHECK_EQ(h.only(), "{\"id\":1,\"result\":{}}");
+  h.receive("{\"id\":2,\"method\":\"AcmeNative.enable\"}");
+  h.receive("{\"id\":3,\"method\":\"AcmeGone.enable\"}");
+  h.receive("{\"id\":4,\"method\":\"AcmeGone.disable\"}");
+  h.receive("{\"id\":5,\"method\":\"AcmeNever.disable\"}");
+  CHECK_EQ(h.sent().size(), 4u);
+  CHECK(h.core.isEnabled("AppState"));
+  CHECK(!h.core.isEnabled("AcmeGone"));
+
+  const int runtime = h.core.runtimeCreated();
+  CHECK(h.core.registerJsDomain(runtime, "AppState", 1, echo()));
+  std::vector<std::string> js;
+  h.core.setJsEnabledListener(runtime, "AppState", [&](bool enabled) { js.push_back(enabled ? "1" : "0"); });
+  CHECK(h.core.registerDomain("AcmeNative", 1, echo()));
+  std::vector<std::string> native;
+  h.core.setEnabledListener("AcmeNative", [&](bool enabled) { native.push_back(enabled ? "1" : "0"); });
+  h.settle();
+  CHECK_EQ(js, std::vector<std::string>{"1"});
+  CHECK_EQ(native, std::vector<std::string>{"1"});
+
+  // The socket takes the enables with it, registered or not.
+  h.connect();
+  h.receive("{\"id\":1,\"method\":\"AcmeLater.enable\"}");
+  h.disconnect();
+  for (const char* name : {"AppState", "AcmeNative", "AcmeLater"}) CHECK(!h.core.isEnabled(name));
+  h.core.setEnabledListener("AcmeLater", [&](bool enabled) { native.push_back(enabled ? "1" : "0"); });
+  h.settle();
+  CHECK_EQ(js, (std::vector<std::string>{"1", "0"}));
+  CHECK_EQ(native, (std::vector<std::string>{"1", "0"}));
 }
 
 TEST(a_late_listener_learns_the_state_and_a_closed_socket_disables_everything) {
@@ -423,6 +489,22 @@ TEST(a_remote_call_while_disconnected_fails_at_once) {
   CHECK(h.sent().empty()); // not queued for later
 }
 
+TEST(a_call_to_a_malformed_name_fails_at_once_and_sends_nothing) {
+  Harness h;
+  Results results;
+  const auto check = [&] {
+    for (const char* method : {"acme.lower", "Ac-me.x", "2Acme.x", ".x", "Acme.", "nodot", ""}) {
+      h.core.call(method, std::nullopt, results.completion());
+      h.settle(); // the clock does not move
+      CHECK(results.one().starts_with("MethodNotFound: "));
+    }
+  };
+  check();
+  h.connect();
+  check();
+  CHECK(h.sent().empty());
+}
+
 TEST(closing_the_socket_fails_the_calls_waiting_on_it) {
   Harness h;
   h.connect();
@@ -493,27 +575,134 @@ TEST(a_responder_outliving_its_core_does_nothing) {
 
 // ---- JS runtimes ----
 
+namespace {
+
+std::string created(int generation) {
+  return "{\"method\":\"Target.created\",\"params\":{\"target\":\"js\",\"generation\":" + std::to_string(generation) + "}}";
+}
+
+std::string destroyed(int generation) {
+  return "{\"method\":\"Target.destroyed\",\"params\":{\"target\":\"js\",\"generation\":" + std::to_string(generation) + "}}";
+}
+
+std::string addedJs(const std::string& name, int version, int generation) {
+  return "{\"method\":\"Device.domainAdded\",\"params\":{\"name\":\"" + name + "\",\"version\":" + std::to_string(version) +
+         ",\"target\":\"js\",\"generation\":" + std::to_string(generation) + "}}";
+}
+
+std::string removed(const std::string& name) {
+  return "{\"method\":\"Device.domainRemoved\",\"params\":{\"name\":\"" + name + "\"}}";
+}
+
+} // namespace
+
 TEST(the_hub_hears_of_runtimes_and_their_domains) {
   Harness h;
   h.connect();
   const int runtime = h.core.runtimeCreated();
   CHECK_EQ(runtime, 1);
-  CHECK_EQ(h.only(), "{\"method\":\"Target.created\",\"params\":{\"target\":\"js\",\"generation\":1,\"domains\":[]}}");
+  CHECK_EQ(h.only(), created(1));
   CHECK(h.core.registerJsDomain(runtime, "AppState", 3, echo()));
-  const std::string withDomain =
-      "{\"method\":\"Target.created\",\"params\":{\"target\":\"js\",\"generation\":1,"
-      "\"domains\":[{\"name\":\"AppState\",\"version\":3}]}}";
-  CHECK_EQ(h.only(), withDomain);
+  CHECK_EQ(h.only(), addedJs("AppState", 3, 1));
   CHECK(h.core.emitFromRuntime(runtime, "Log", "entry", "{}"));
   CHECK_EQ(h.only(), "{\"method\":\"Log.entry\",\"params\":{}}");
 
   h.disconnect();
+  const int next = h.core.runtimeCreated();
+  CHECK(h.core.registerJsDomain(next, "Cart", 1, echo()));
   h.open();
-  const auto greeting = h.sent();
-  CHECK_EQ(greeting.size(), 2u);
+  auto greeting = h.sent();
+  CHECK_EQ(greeting.size(), 5u);
   CHECK(contains(greeting[0], "Device.hello"));
-  CHECK(contains(greeting[0], "\"domains\":[]")); // JS domains belong to the target
-  CHECK_EQ(greeting[1], withDomain);
+  CHECK(contains(greeting[0], "\"domains\":[]")); // JS domains are announced after it
+  greeting.erase(greeting.begin());
+  CHECK_EQ(greeting, (std::vector<std::string>{created(1), addedJs("AppState", 3, 1), created(2), addedJs("Cart", 1, 2)}));
+}
+
+TEST(a_runtime_that_ends_removes_its_domains_before_it_is_destroyed) {
+  Harness h;
+  CHECK(h.core.registerDomain("Acme", 1, echo()));
+  const int runtime = h.core.runtimeCreated();
+  CHECK(h.core.registerJsDomain(runtime, "AppState", 1, echo()));
+  CHECK(h.core.registerJsDomain(runtime, "Cart", 1, echo()));
+  h.connect();
+  h.core.runtimeDestroyed(runtime);
+  CHECK_EQ(h.sent(), (std::vector<std::string>{removed("AppState"), removed("Cart"), destroyed(1)}));
+}
+
+TEST(a_domain_taken_over_by_a_newer_runtime_moves) {
+  Harness h;
+  h.connect();
+  const int first = h.core.runtimeCreated();
+  CHECK(h.core.registerJsDomain(first, "AppState", 1, echo()));
+  CHECK(h.core.registerJsDomain(first, "Cart", 1, echo()));
+  const int second = h.core.runtimeCreated();
+  h.sent();
+  CHECK(h.core.registerJsDomain(second, "AppState", 2, echo()));
+  CHECK_EQ(h.only(), addedJs("AppState", 2, 2));
+  h.core.runtimeDestroyed(first);
+  CHECK_EQ(h.sent(), (std::vector<std::string>{removed("Cart"), destroyed(1)}));
+  h.receive("{\"id\":1,\"method\":\"AppState.get\"}");
+  CHECK_EQ(h.only(), "{\"id\":1,\"result\":null}");
+}
+
+namespace {
+
+/** A runtime whose `AppState` handler is stuck, so that destroying it has to wait. */
+struct StuckRuntime {
+  Harness h;
+  std::promise<void> release;
+  int runtime = 0;
+  std::thread destructor;
+  std::vector<std::string> messages;
+
+  StuckRuntime() {
+    runtime = h.core.runtimeCreated();
+    auto released = release.get_future().share();
+    std::atomic<bool> entered{false};
+    CHECK(h.core.registerJsDomain(runtime, "AppState", 1, [&entered, released](const Request&, Responder) {
+      entered = true;
+      released.wait();
+    }));
+    h.connect();
+    h.core.transportText(h.connection, "{\"id\":1,\"method\":\"AppState.get\"}");
+    await([&] { return entered.load(); });
+    destructor = std::thread([this] { h.core.runtimeDestroyed(runtime); });
+    // The removal is announced while the destructor still waits.
+    await([&] {
+      for (auto& message : h.transport->take()) messages.push_back(std::move(message));
+      return !messages.empty();
+    });
+  }
+
+  void finish() {
+    release.set_value();
+    destructor.join();
+    h.settle();
+  }
+};
+
+} // namespace
+
+TEST(a_name_registered_again_while_its_runtime_ends_is_not_removed_after) {
+  StuckRuntime stuck;
+  const int next = stuck.h.core.runtimeCreated();
+  CHECK(stuck.h.core.registerJsDomain(next, "AppState", 1, echo()));
+  stuck.finish();
+  for (auto& message : stuck.h.transport->take()) stuck.messages.push_back(std::move(message));
+  CHECK_EQ(stuck.messages.size(), 5u);
+  CHECK_EQ(stuck.messages[0], removed("AppState"));
+  CHECK_EQ(stuck.messages[1], created(2));
+  CHECK_EQ(stuck.messages[2], addedJs("AppState", 1, 2));
+  CHECK_EQ(errorOf(stuck.messages[3]), "TargetUnavailable");
+  CHECK_EQ(stuck.messages[4], destroyed(1));
+}
+
+TEST(a_socket_opened_while_a_runtime_ends_hears_nothing_of_it) {
+  StuckRuntime stuck;
+  stuck.h.open();
+  stuck.finish();
+  CHECK(contains(stuck.h.only(), "Device.hello"));
 }
 
 TEST(js_domains_cannot_take_reserved_or_native_names) {
@@ -568,9 +757,10 @@ TEST(destroying_a_runtime_drops_its_domains_and_fails_what_waited_on_them) {
   h.core.runtimeDestroyed(runtime);
   CHECK(callback.expired());
   const auto messages = h.sent();
-  CHECK_EQ(messages.size(), 2u);
-  CHECK_EQ(errorOf(messages[0]), "TargetUnavailable");
-  CHECK_EQ(messages[1], "{\"method\":\"Target.destroyed\",\"params\":{\"target\":\"js\",\"generation\":1}}");
+  CHECK_EQ(messages.size(), 3u);
+  CHECK_EQ(messages[0], removed("AppState"));
+  CHECK_EQ(errorOf(messages[1]), "TargetUnavailable");
+  CHECK_EQ(messages[2], destroyed(1));
   CHECK_EQ(results.take(), std::vector<std::string>{"TargetUnavailable: the JS runtime was destroyed"});
 
   for (auto& respond : kept) respond(Result::success()); // late replies

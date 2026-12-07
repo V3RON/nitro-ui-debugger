@@ -7,6 +7,7 @@
 #include "Json.hpp"
 
 #include <algorithm>
+#include <climits>
 #include <cstdio>
 #include <exception>
 #include <map>
@@ -100,10 +101,13 @@ struct MethodName {
   std::string name;
 };
 
+/** `Domain.name`, with a valid domain name before the first dot (SPEC §5.2). */
 std::optional<MethodName> splitMethod(const std::string& method) {
   const size_t dot = method.find('.');
-  if (dot == std::string::npos || dot == 0 || dot + 1 == method.size()) return std::nullopt;
-  return MethodName{method.substr(0, dot), method.substr(dot + 1)};
+  if (dot == std::string::npos || dot + 1 == method.size()) return std::nullopt;
+  MethodName name{method.substr(0, dot), method.substr(dot + 1)};
+  if (!isValidDomainName(name.domain)) return std::nullopt;
+  return name;
 }
 
 /** Domains the core or the hub answer for themselves. */
@@ -113,6 +117,24 @@ bool isCoreDomain(const std::string& name) {
 
 bool isEnableMethod(const std::string& name) {
   return name == "enable" || name == "disable";
+}
+
+// ---- Announcements (SPEC §5.3) ----
+
+std::string domainAdded(const std::string& name, const Domain& domain) {
+  json::Object params;
+  params.string("name", name).number("version", domain.version);
+  if (domain.generation != 0) params.string("target", "js").number("generation", domain.generation);
+  return json::event("Device.domainAdded", params.str());
+}
+
+std::string domainRemoved(const std::string& name) {
+  return json::event("Device.domainRemoved", json::Object().string("name", name).str());
+}
+
+/** `Target.created` or `Target.destroyed`. */
+std::string targetEvent(const char* method, int generation) {
+  return json::event(method, json::Object().string("target", "js").number("generation", generation).str());
 }
 
 std::string randomId() {
@@ -161,7 +183,7 @@ struct Core::Impl : std::enable_shared_from_this<Core::Impl> {
 
   std::map<std::string, Domain> domains;
   std::map<int, Subscription> subscriptions;
-  int nextSubscription = 1;
+  int64_t nextSubscription = 1; // wider than the ids, so it can pass INT_MAX and stay there
   std::set<std::string> enabled;
   std::map<std::string, SlotPtr<EnabledListener>> enabledListeners;
   std::map<std::string, JsEnabledListener> jsEnabledListeners;
@@ -248,8 +270,7 @@ struct Core::Impl : std::enable_shared_from_this<Core::Impl> {
     connectionId.clear();
     // Their ids mean nothing on the next socket, so late replies find no entry.
     std::erase_if(incoming, [closed](const auto& entry) { return entry.second.connection == closed; });
-    // The hub's subscriber counts go with the socket (SPEC §5.3).
-    // SPEC-GAP: the spec doesn't say whether enables outlive a socket. They don't; the hub enables again.
+    // The hub's subscriber counts go with the socket; it enables again after the next hello (SPEC §5.3).
     const std::set<std::string> wasEnabled = std::move(enabled);
     enabled.clear();
     for (const auto& domain : wasEnabled) notifyEnabledLocked(domain, false);
@@ -360,20 +381,22 @@ struct Core::Impl : std::enable_shared_from_this<Core::Impl> {
     }
   }
 
-  std::vector<DomainInfo> domainsOfLocked(int generation) const {
+  std::vector<DomainInfo> nativeDomainsLocked() const {
     std::vector<DomainInfo> list;
     for (const auto& [name, domain] : domains) {
-      if (domain.generation == generation) list.push_back(DomainInfo{name, domain.version});
+      if (domain.generation == 0) list.push_back(DomainInfo{name, domain.version});
     }
     return list;
   }
 
-  std::string targetCreatedLocked(int generation) const {
-    return json::event("Target.created", json::Object()
-                                             .string("target", "js")
-                                             .number("generation", generation)
-                                             .raw("domains", domainList(domainsOfLocked(generation)))
-                                             .str());
+  /** What a new socket must hear after `hello`: every live runtime, then its domains. */
+  void sendRuntimesLocked() {
+    for (const auto& [generation, runtime] : runtimes) {
+      sendLocked(targetEvent("Target.created", generation));
+      for (const auto& [name, domain] : domains) {
+        if (domain.generation == generation) sendLocked(domainAdded(name, domain));
+      }
+    }
   }
 
   // SPEC-GAP: §5.3 names `Device.state` without a shape.
@@ -400,13 +423,9 @@ struct Core::Impl : std::enable_shared_from_this<Core::Impl> {
                                .str());
   }
 
+  /** Enables are kept by name, registered or not: owners may come later (SPEC §5.3). */
   Result setEnabled(const std::string& domain, bool value) {
     std::lock_guard lock(mutex);
-    // SPEC-GAP: enabling needs a registered domain; an enabled one stays known while its JS runtime
-    // is being replaced.
-    if (!domains.contains(domain) && !enabled.contains(domain)) {
-      return Result::failure(ErrorCode::TargetUnavailable, "no domain " + domain);
-    }
     const bool changed = value ? enabled.insert(domain).second : enabled.erase(domain) > 0;
     if (changed) notifyEnabledLocked(domain, value);
     return Result::success("{}");
@@ -489,7 +508,8 @@ struct Core::Impl : std::enable_shared_from_this<Core::Impl> {
   // ---- Registry ----
 
   bool registerDomain(const std::string& name, int version, int generation, Handler handler) {
-    if (!handler || !isValidDomainName(name)) return false;
+    // The hub refuses a negative version, and with it the whole device.
+    if (!handler || version < 0 || !isValidDomainName(name)) return false;
     if (generation == 0 ? isCoreDomain(name) : isReservedDomainName(name)) return false;
     SlotPtr<Handler> replaced;
     {
@@ -503,18 +523,10 @@ struct Core::Impl : std::enable_shared_from_this<Core::Impl> {
         replaced = found->second.handler;
       }
       const auto slot = makeSlot(std::move(handler));
-      domains[name] = Domain{version, generation, slot};
+      const Domain& added = domains[name] = Domain{version, generation, slot};
       if (generation != 0) runtimes[generation].handlers.push_back(slot);
-      if (connection != 0) {
-        if (generation == 0) {
-          sendLocked(json::event("Device.domainAdded",
-                                 json::Object().string("name", name).number("version", version).str()));
-        } else {
-          // SPEC-GAP: §5.3 says Target.created lists the JS domains, but they are registered after
-          // the runtime exists. It is sent again with the full list; the same generation replaces it.
-          sendLocked(targetCreatedLocked(generation));
-        }
-      }
+      // Under the lock that changes the registry, so the hub hears changes in the order they happen.
+      sendLocked(domainAdded(name, added));
     }
     if (replaced) replaced->kill();
     return true;
@@ -625,8 +637,8 @@ uint64_t Core::transportOpened(std::shared_ptr<Transport> transport, const std::
     impl.out = std::move(out);
     impl.url = url;
     impl.connectionId = randomId();
-    impl.sendLocked(buildHello(impl.connectionId, impl.processId, *impl.identity, impl.domainsOfLocked(0)));
-    for (const auto& [generation, runtime] : impl.runtimes) impl.sendLocked(impl.targetCreatedLocked(generation));
+    impl.sendLocked(buildHello(impl.connectionId, impl.processId, *impl.identity, impl.nativeDomainsLocked()));
+    impl.sendRuntimesLocked();
   }
   if (previous) previous->close(1000, "replaced");
   return connection;
@@ -683,6 +695,7 @@ bool Core::unregisterDomain(const std::string& name) {
     if (found == _impl->domains.end() || found->second.generation != 0) return false;
     removed = found->second.handler;
     _impl->domains.erase(found);
+    _impl->sendLocked(domainRemoved(name));
   }
   removed->kill();
   return true;
@@ -697,7 +710,8 @@ int Core::subscribe(const std::string& event, EventListener listener) {
   // SPEC-GAP: subscribers get events from the hub, as in the spike, not those other modules emit here.
   if (!listener || !splitMethod(event)) return -1;
   std::lock_guard lock(_impl->mutex);
-  const int id = _impl->nextSubscription++;
+  if (_impl->nextSubscription > INT_MAX) return -1;
+  const int id = static_cast<int>(_impl->nextSubscription++);
   _impl->subscriptions.emplace(id, Subscription{event, makeSlot(std::move(listener))});
   return id;
 }
@@ -778,7 +792,7 @@ void Core::setEnabledListener(const std::string& domain, EnabledListener listene
     if (listener) {
       auto slot = makeSlot(std::move(listener));
       _impl->enabledListeners.emplace(domain, slot);
-      // SPEC-GAP: tell a late listener the current state, or it could miss an enable.
+      // A late listener is told the current state (SPEC §5.3).
       if (_impl->enabled.contains(domain)) _impl->postEnabled(slot, true);
     }
   }
@@ -789,20 +803,31 @@ int Core::runtimeCreated() {
   std::lock_guard lock(_impl->mutex);
   const int generation = ++_impl->lastGeneration;
   _impl->runtimes.emplace(generation, Runtime{});
-  if (_impl->connection != 0) _impl->sendLocked(_impl->targetCreatedLocked(generation));
+  _impl->sendLocked(targetEvent("Target.created", generation));
   return generation;
 }
 
 void Core::runtimeDestroyed(int generation) {
   Impl& impl = *_impl;
   Runtime dying;
+  uint64_t toldOn = 0; // the socket that heard the domains leave
   {
     std::lock_guard lock(impl.mutex);
     auto found = impl.runtimes.find(generation);
     if (found == impl.runtimes.end()) return;
     dying = std::move(found->second);
     impl.runtimes.erase(found);
-    std::erase_if(impl.domains, [generation](const auto& entry) { return entry.second.generation == generation; });
+    toldOn = impl.connection;
+    // Announced now, not after the wait below: a newer runtime may register the same name meanwhile,
+    // and its domainAdded must come second. Names that already moved to a newer runtime stay.
+    for (auto it = impl.domains.begin(); it != impl.domains.end();) {
+      if (it->second.generation == generation) {
+        impl.sendLocked(domainRemoved(it->first));
+        it = impl.domains.erase(it);
+      } else {
+        ++it;
+      }
+    }
     std::erase_if(impl.jsEnabledListeners,
                   [generation](const auto& entry) { return entry.second.generation == generation; });
   }
@@ -821,10 +846,8 @@ void Core::runtimeDestroyed(int generation) {
         ++it;
       }
     }
-    if (impl.connection != 0) {
-      impl.sendLocked(json::event("Target.destroyed",
-                                  json::Object().string("target", "js").number("generation", generation).str()));
-    }
+    // A socket opened since then never heard of this runtime.
+    if (impl.connection == toldOn) impl.sendLocked(targetEvent("Target.destroyed", generation));
   }
   impl.failCalls([generation](const Call& call) { return call.generation == generation; }, gone);
 }

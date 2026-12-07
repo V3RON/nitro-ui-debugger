@@ -62,20 +62,23 @@ public:
 
   // ---- Native domains ----
 
-  /** False if the name is taken, invalid, or `Device`, `Target` or `Hub`. */
+  /**
+   * False if the name is taken, invalid, or `Device`, `Target` or `Hub`, or the
+   * version is negative. Announced with `Device.domainAdded`.
+   */
   bool registerDomain(const std::string& name, int version, Handler handler);
-  /** False if there is no native domain of this name. */
+  /** False if there is no native domain of this name. Announced with `Device.domainRemoved`. */
   bool unregisterDomain(const std::string& name);
   /** False if the event was dropped. */
   bool emit(const std::string& domain, const std::string& event, const std::optional<std::string>& params,
             const std::vector<std::string>& channels = {});
-  /** Returns a subscription id, or -1 for an invalid event name. */
+  /** Returns a subscription id, or -1 for an invalid event name or when the ids run out. */
   int subscribe(const std::string& event, EventListener listener);
   bool unsubscribe(int subscription);
   /** Calls a method here, on the hub or on a tool. `completion` runs once, on the routing thread. */
   void call(const std::string& method, const std::optional<std::string>& params, Completion completion);
   bool isEnabled(const std::string& domain);
-  /** One listener per domain; an empty one removes it. */
+  /** One listener per domain, registered or not; an empty one removes it. */
   void setEnabledListener(const std::string& domain, EnabledListener listener);
 
   // ---- JS domains (implemented with JSI by the DebugSession HybridObject) ----
@@ -84,10 +87,15 @@ public:
   int runtimeCreated();
   /**
    * The runtime is ending. Never calls into JS. Once it returns, none of the
-   * runtime's handlers or listeners is running or will run.
+   * runtime's handlers or listeners is running or will run. Sends
+   * `Device.domainRemoved` for each domain it still owns, then `Target.destroyed`.
    */
   void runtimeDestroyed(int generation);
-  /** False if the name is taken, reserved or invalid, or the runtime is gone. */
+  /**
+   * False if the name is taken, reserved or invalid, the version is negative or
+   * the runtime is gone. A name owned by an older runtime moves to this one.
+   * Announced with `Device.domainAdded`.
+   */
   bool registerJsDomain(int generation, const std::string& name, int version, Handler handler);
   /** Like `emit`; dropped once the runtime is gone. */
   bool emitFromRuntime(int generation, const std::string& domain, const std::string& event,
