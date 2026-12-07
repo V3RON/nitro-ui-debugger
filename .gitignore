@@ -12,3 +12,6 @@ node_modules/
 /build/
 *.log
 !spikes/*.log
+
+# Created by Xcode builds of the example app
+apps/example/ios/NitroUI.xcodeproj/project.xcworkspace/
