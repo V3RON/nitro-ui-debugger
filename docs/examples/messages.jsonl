@@ -1,0 +1,5 @@
+{"id":7,"method":"AcmeCart.getItems","device":"5f0c0d9a6f4a2d1b8e3c7a9d0b1e2f3a4c5d6e7f"}
+{"id":7,"result":{"items":[{"sku":"MUG-01","title":"Enamel mug","quantity":2}]},"device":"5f0c0d9a6f4a2d1b8e3c7a9d0b1e2f3a4c5d6e7f"}
+{"method":"AcmeCart.changed","params":{"items":[]},"device":"5f0c0d9a6f4a2d1b8e3c7a9d0b1e2f3a4c5d6e7f"}
+{"id":8,"error":{"code":"InvalidParams","message":"pass a known sku and a quantity"},"device":"5f0c0d9a6f4a2d1b8e3c7a9d0b1e2f3a4c5d6e7f"}
+{"id":9,"result":{"csv":{"channel":0},"byteLength":17},"channels":["3f9c1a72b4d84e0f9a51c7d2e8b60431"],"device":"5f0c0d9a6f4a2d1b8e3c7a9d0b1e2f3a4c5d6e7f"}

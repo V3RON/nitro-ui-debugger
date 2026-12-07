@@ -1,0 +1,22 @@
+{
+  "compilerOptions": {
+    "target": "ES2023",
+    "lib": ["ES2023", "DOM", "DOM.AsyncIterable"],
+    "module": "ESNext",
+    "moduleResolution": "bundler",
+    "types": ["bun"],
+    "strict": true,
+    "noUncheckedIndexedAccess": true,
+    "verbatimModuleSyntax": true,
+    "isolatedModules": true,
+    "noEmit": true,
+    "skipLibCheck": true,
+    "paths": {
+      "nitro-ui-debugger": ["../../packages/debugger/src/index.ts"],
+      "nitro-ui-debugger-link": ["../../packages/link/src/index.ts"],
+      "nitro-ui-debugger-link/bun": ["../../packages/link/src/adapters/bun-ws.ts"],
+      "nitro-ui-debugger-protocol": ["../../packages/protocol/src/index.ts"]
+    }
+  },
+  "include": ["*.ts", "app/*.ts", "tool/*.ts", "test/*.ts"]
+}

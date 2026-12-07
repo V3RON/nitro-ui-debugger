@@ -1,0 +1,6 @@
+{
+  "name": "example",
+  "bundler": {
+    "plugins": [["nitro-ui-debugger/plugin", { "logFile": ".nitro/debugger-hub.log" }]]
+  }
+}
