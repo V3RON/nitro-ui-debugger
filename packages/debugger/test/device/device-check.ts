@@ -121,7 +121,10 @@ async function blob(size: number, device: string): Promise<{ bytes: Uint8Array; 
   if (channels.length !== 1 || message.result.body.channel !== 0) throw new Error('not one channel in the reply')
   const bytes = await readAll(channels[0]!)
   const sum = checksum(bytes)
-  return { bytes, intact: bytes.length === size && sum === message.result.checksum && sum === checksum(pattern(size)) }
+  // why: the checksum misses swapped 64 KiB frames (T5-r1); compare every byte with the pattern too.
+  const expected = pattern(size)
+  const same = bytes.length === size && bytes.every((byte, i) => byte === expected[i])
+  return { bytes, intact: same && sum === message.result.checksum }
 }
 
 if (mode === 'watch') {
