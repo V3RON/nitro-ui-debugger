@@ -60,3 +60,5 @@ Both sides notice a dead WebSocket in about 6 s. The device pings the hub at lea
 - `SPEC.md` is removed from the repository (`353cc8f`); a copy is kept outside it for the orchestration. Docs no longer cite spec sections. Code comments still cite `§` numbers from it.
 - Physical devices are treated as working in the docs.
 - T13 no longer edits `SPEC.md` or `docs/`; the orchestrator adds its doc lines after it merges.
+
+- Licence: MIT for the whole repository (user, 2026-12-07), `LICENSE` added in `ed22d94`; simlock code in `packages/link` keeps its own MIT notice.

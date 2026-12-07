@@ -18,7 +18,6 @@ The packages aren't published to npm.
 | [`packages/protocol`](packages/protocol), [`packages/link`](packages/link) | Message types and binary channels, used by the hub and by tools. |
 | [`apps/example`](apps/example) | An example app, with [a sample native module](apps/example/Modules/ThirdPartySample). |
 | [`docs/examples`](docs/examples) | The code shown in the docs. `bash docs/examples/run.sh` checks it. |
-| [`SPEC.md`](SPEC.md) | The design. |
 
 ## Check the whole stack
 
