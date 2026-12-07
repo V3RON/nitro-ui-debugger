@@ -13,10 +13,11 @@
 // routing thread, so frames keep their order and no lock is held while writing.
 // This class never calls into the Core while holding its lock.
 //
-// Heartbeat (SPEC §5.1, §6.2): a socket here is pinged at least every
-// `kHeartbeatInterval`. One whose pings get no pong at all for
-// `kHeartbeatMaxMissedPongs` intervals is closed with `kCloseHeartbeatTimeout`,
-// and its platform reports the close and reconnects as for any other.
+// Heartbeat (SPEC §5.1, §6.2): a socket here is pinged every
+// `kHeartbeatInterval`, one ping at a time: none goes out while another is
+// unanswered. A socket that gets no pong for `kHeartbeatMaxMissedPongs`
+// intervals after a ping is closed with `kCloseHeartbeatTimeout`, and its
+// platform reports the close and reconnects as for any other.
 #pragma once
 
 #include "../core/Core.hpp"
@@ -65,7 +66,7 @@ private:
     std::shared_ptr<wire::Link> link;
     /** When the last ping was handed to the socket; when it opened, before the first. */
     wire::Time pinged;
-    /** When the first ping after the last pong was handed over. Empty once every ping is accounted for. */
+    /** When the first ping after the last pong was handed over. Empty if none was since. */
     std::optional<wire::Time> unanswered;
     bool reportedNoPing = false;
     /** Closed by the heartbeat; the platform has yet to say so. */

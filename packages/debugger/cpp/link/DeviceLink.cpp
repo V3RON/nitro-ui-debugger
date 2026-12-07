@@ -298,7 +298,8 @@ bool DeviceLink::beatLocked(Connection& connection) {
     connection.dead = true;
     return true;
   }
-  if (now >= connection.pinged + kHeartbeatInterval) {
+  // One ping at a time: while one is unanswered, only the silence limit above runs.
+  if (!connection.unanswered && now >= connection.pinged + kHeartbeatInterval) {
     connection.pinged = now;
     connection.link->heartbeat();
   }
@@ -314,8 +315,12 @@ void DeviceLink::armLocked() {
   for (const auto& [id, connection] : _connections) {
     consider(connection.link->nextDeadline());
     if (connection.dead || connection.raw->lacksPing()) continue;
-    consider(connection.pinged + kHeartbeatInterval);
-    if (connection.unanswered) consider(*connection.unanswered + kSilenceLimit);
+    // Never both: an overdue ping that `beatLocked` will not send would wake it again and again.
+    if (connection.unanswered) {
+      consider(*connection.unanswered + kSilenceLimit);
+    } else {
+      consider(connection.pinged + kHeartbeatInterval);
+    }
   }
   if (!next || (_armed && *_armed <= *next)) return;
   _armed = next;

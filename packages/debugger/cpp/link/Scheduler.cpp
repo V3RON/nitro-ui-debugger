@@ -103,29 +103,20 @@ void Scheduler::transmit(Outbound message, size_t size) {
 }
 
 void Scheduler::probe() {
-  if (!_probe && _sent != _acked) ping();
-}
-
-void Scheduler::heartbeat() {
-  ping();
+  if (_sent != _acked) ping();
 }
 
 void Scheduler::ping() {
-  if (_closed) return;
-  if (!_probe) _probe = _sent;
-  if (_pingCarriesPayload) {
-    _outstanding.insert(_sent);
-  } else {
-    _unanswered.push_back(_sent);
-  }
+  if (_closed || _probe) return;
+  _probe = _sent;
+  if (_pingCarriesPayload) _outstanding.insert(_sent);
   _outbox.push_back(Outbound{Outbound::Kind::Ping, std::to_string(_sent), {}});
 }
 
 bool Scheduler::pong(const std::optional<std::string>& payload) {
-  if (_closed) return false;
-  uint64_t count = 0;
+  if (_closed || !_probe) return false;
+  uint64_t count = *_probe;
   if (_pingCarriesPayload) {
-    if (!_probe) return false;
     const auto named = parseCount(payload);
     if (!named || !_outstanding.contains(*named)) {
       // A peer may answer only the newest of several pings (RFC 6455 §5.5.3). A pong for something
@@ -136,16 +127,9 @@ bool Scheduler::pong(const std::optional<std::string>& payload) {
     }
     count = *named;
     _outstanding.erase(_outstanding.begin(), _outstanding.upper_bound(count));
-    _probe.reset();
-  } else {
-    // A pong answers the oldest ping still unanswered: the peer read what had been sent when that one went out.
-    if (_unanswered.empty()) return false;
-    count = _unanswered.front();
-    _unanswered.pop_front();
-    if (!_probe) return false;
-    if (count >= *_probe) _probe.reset();
   }
   _acked = count;
+  _probe.reset();
   while (!_unacknowledged.empty() && _unacknowledged.front().end <= _acked) {
     const std::shared_ptr<Stream> stream = std::move(_unacknowledged.front().stream);
     _unacknowledged.pop_front();

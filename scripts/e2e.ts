@@ -273,7 +273,11 @@ async function coldStart(target: Target): Promise<void> {
 const gaveUp = /closed with 4002/
 const clock = (at: number) => new Date(at).toISOString().slice(11, 23)
 const seconds = (ms: number) => `${(ms / 1000).toFixed(2)} s`
-/** 3 missed pongs, the first for a ping sent up to 2 s after the freeze; some room for a busy Mac. */
+/**
+ * Whether a time measured from the freeze, to the device's close line or to `Hub.deviceRemoved`, fits the
+ * heartbeat: the side closes 6 s after its first ping the frozen path leaves unanswered, and that ping
+ * goes out within 2 s of the freeze. So 6 to 8 s, and 0.5 s of room for log delivery and a busy Mac.
+ */
 const inTime = (ms: number) => ms >= 5500 && ms <= 8500
 
 async function silentNetwork(server: DevServer, targets: Target[]): Promise<void> {
@@ -319,6 +323,9 @@ async function silentNetwork(server: DevServer, targets: Target[]): Promise<void
   })
   if (!quiet) return
 
+  // A reply to a request makes a device ping, which restarts its 2 s cycle. Frozen right after the last
+  // one, a device would always take the longest, 8 s; 1 s later it is mid-cycle, about 7 s.
+  await Bun.sleep(1000)
   const from = tool.events.length
   const closes = proxy.closes.length
   const frozenAt = Date.now()

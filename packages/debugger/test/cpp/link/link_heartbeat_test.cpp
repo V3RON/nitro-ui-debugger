@@ -102,7 +102,7 @@ TEST(a_socket_that_stops_answering_is_closed_after_six_seconds) {
     h.advance(2'000ms);
     CHECK_EQ(h.pings().size(), 1u); // never answered
     h.advance(5'900ms);
-    CHECK_EQ(h.pings().size(), 2u); // still pinging, at 4 s and 6 s
+    CHECK_EQ(h.pings().size(), 0u); // none at 4 s or 6 s: that one is still unanswered
     CHECK_EQ(h.socket->closedWith(), 0);
     h.advance(100ms);
     CHECK_EQ(h.socket->closedWith(), 4002);
@@ -112,6 +112,47 @@ TEST(a_socket_that_stops_answering_is_closed_after_six_seconds) {
     h.advance(10'000ms);
     CHECK_EQ(h.pings().size(), 0u);
     CHECK_EQ(h.socket->closes(), 1);
+  }
+}
+
+TEST(no_second_ping_goes_out_while_one_is_unanswered) {
+  for (const bool payloads : {true, false}) {
+    Beating h;
+    h.connect(payloads);
+    h.advance(500ms);
+    CHECK(h.core.emit("Acme", "one", std::nullopt));
+    h.settle();
+    CHECK_EQ(h.socket->take().size(), 2u); // the event and its acknowledgement ping, never answered
+
+    h.advance(3'000ms);
+    CHECK(h.core.emit("Acme", "two", std::nullopt));
+    h.settle();
+    CHECK_EQ(h.socket->take().size(), 1u); // the event alone
+    h.advance(2'900ms); // 5.9 s after the ping; heartbeats were due at 2.5 s and 4.5 s
+    CHECK_EQ(h.pings().size(), 0u);
+    CHECK_EQ(h.socket->closedWith(), 0);
+    h.advance(100ms);
+    CHECK_EQ(h.socket->closedWith(), 4002);
+    CHECK_EQ(h.pings().size(), 0u);
+  }
+}
+
+// The pong's task asks for the next ping, and a heartbeat that is due may run before it is written.
+TEST(a_heartbeat_due_while_a_ping_waits_to_be_written_adds_none) {
+  for (const bool payloads : {true, false}) {
+    Beating h;
+    h.connect(payloads);
+    CHECK(h.core.emit("Acme", "one", std::nullopt));
+    h.settle();
+    const auto first = h.socket->take();
+    CHECK_EQ(first.size(), 2u);
+    CHECK(h.core.emit("Acme", "two", std::nullopt));
+    h.settle();
+    CHECK_EQ(h.socket->take().size(), 1u);
+
+    h.clock.advance(2'000ms); // no wake: the pong and the due heartbeat are picked up together
+    h.pong(payloads ? std::optional(first[1].text) : std::nullopt);
+    CHECK_EQ(h.pings().size(), 1u);
   }
 }
 
@@ -129,18 +170,17 @@ TEST(any_pong_starts_the_count_again) {
     Beating h;
     h.connect(payloads);
     h.advance(2'000ms);
-    const auto first = h.pings();
-    h.advance(5'900ms); // two more unanswered
-    CHECK_EQ(h.pings().size(), 2u);
-    // The answer to the oldest, or on Android a pong that answers nothing of ours.
+    CHECK_EQ(h.pings().size(), 1u);
+    h.advance(5'900ms);
+    // Its late answer, or on Android a pong that answers nothing of ours.
     h.pong(payloads ? std::optional<std::string>("not a count") : std::nullopt);
-    h.pings(); // a payload that is no count asks again (§5.4)
+    CHECK_EQ(h.pings().size(), 1u); // the overdue heartbeat goes out at once
     h.advance(100ms); // 8 s: when the count from the first ping would have run out
     CHECK_EQ(h.socket->closedWith(), 0);
-    // Silence again: six seconds from the first ping after that pong (7.9 s with the re-asked one, else 8 s).
+    // Silence again: six seconds from the ping that went out at 7.9 s.
     h.advance(5'800ms);
     CHECK_EQ(h.socket->closedWith(), 0);
-    h.advance(200ms);
+    h.advance(100ms);
     CHECK_EQ(h.socket->closedWith(), 4002);
   }
 }
@@ -173,8 +213,8 @@ TEST(an_acknowledgement_ping_counts_for_the_heartbeat) {
   CHECK_EQ(h.pings().size(), 1u);
 }
 
-// A heartbeat ping goes out although the acknowledgement ping is unanswered. Its pong says less than
-// the ones after it, so unsent bytes must follow the pings in order.
+// Bytes sent while a heartbeat ping is unanswered get no ping of their own, and its pong does not
+// stand for them: they wait for the next ping.
 TEST(a_heartbeat_ping_never_acknowledges_what_was_sent_after_it) {
   for (const bool payloads : {true, false}) {
     Beating h;
@@ -200,7 +240,7 @@ TEST(a_heartbeat_ping_never_acknowledges_what_was_sent_after_it) {
   }
 }
 
-TEST(pongs_without_a_payload_answer_pings_in_the_order_they_went_out) {
+TEST(a_pong_without_a_payload_answers_the_one_ping_in_flight) {
   Beating h;
   h.connect(false);
   CHECK(h.core.emit("Acme", "one", std::nullopt)); // pinged at once
@@ -210,23 +250,15 @@ TEST(pongs_without_a_payload_answer_pings_in_the_order_they_went_out) {
   h.settle();
   const size_t two = h.socket->take()[0].text.size();
   h.advance(2'000ms);
-  CHECK_EQ(h.pings().size(), 1u); // the heartbeat's, after both events
+  CHECK_EQ(h.pings().size(), 0u); // and the heartbeat adds none
   CHECK_EQ(h.link->unsentBytes(h.connection), one + two);
 
   h.pong(std::nullopt); // the first ping: the first event only
   CHECK_EQ(h.link->unsentBytes(h.connection), two);
   CHECK_EQ(h.pings().size(), 1u); // asks for the second
-
-  CHECK(h.core.emit("Acme", "three", std::nullopt));
-  h.settle();
-  const size_t three = h.socket->take()[0].text.size();
-  h.pong(std::nullopt); // the heartbeat's, which went out after the second
-  CHECK_EQ(h.link->unsentBytes(h.connection), three);
-  h.pong(std::nullopt); // the one asked for after the first pong: nothing new
-  CHECK_EQ(h.link->unsentBytes(h.connection), three);
-  CHECK_EQ(h.pings().size(), 1u); // asked once the second was answered
   h.pong(std::nullopt);
   CHECK_EQ(h.link->unsentBytes(h.connection), 0u);
+  CHECK_EQ(h.pings().size(), 0u);
   h.pong(std::nullopt); // a pong nobody is owed
   CHECK_EQ(h.link->unsentBytes(h.connection), 0u);
 }

@@ -301,13 +301,13 @@ expect(last.processId === hello.processId, 'still the same process')
 peer.send(frame(TEXT, JSON.stringify({ id: 3, method: 'Device.state' })))
 expect(JSON.parse((await peer.next(TEXT, 'the last reply')).payload.toString()).id === 3, 'and it answers')
 
-// 7: none of its pings is answered (§5.1): the device pings every 2 s and gives the socket up after 6 s.
+// 7: its ping is never answered (§5.1): the device sends no second one and gives the socket up after 6 s.
 const silentFrom = Date.now()
 const silent = await peer.closed(10_000)
 const lasted = Date.now() - silentFrom
 const pinged = peer.frames.filter((f) => f.opcode === PING).length
 expect(silent === 4002, `unanswered pings ended in a close with ${silent}`)
-expect(lasted > 4_000 && lasted < 7_000 && pinged >= 3, `after ${pinged} pings, ${lasted} ms after the last reply`)
+expect(lasted > 4_000 && lasted < 7_000 && pinged === 1, `after ${pinged} ping, ${lasted} ms after the last reply`)
 await over(peer)
 peer = await connection()
 await peer.upgrade()

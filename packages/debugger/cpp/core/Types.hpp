@@ -18,7 +18,7 @@ inline constexpr int kLinkVersion = 1;
 inline constexpr size_t kMaxMessageBytes = 1024 * 1024;
 /** Above this size the socket is closed with 1009 (SPEC §5.1). */
 inline constexpr size_t kMaxFrameBytes = 16 * 1024 * 1024;
-/** An open socket is pinged at least this often (SPEC §5.1). `HEARTBEAT_INTERVAL_MS` in packages/protocol. */
+/** How often an open socket that owes no pong is pinged (SPEC §5.1). `HEARTBEAT_INTERVAL_MS` in packages/protocol. */
 inline constexpr std::chrono::milliseconds kHeartbeatInterval{2'000};
 /** After this many intervals without a pong the socket is dead. `HEARTBEAT_MAX_MISSED_PONGS`. */
 inline constexpr int kHeartbeatMaxMissedPongs = 3;
