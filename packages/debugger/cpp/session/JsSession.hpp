@@ -45,6 +45,11 @@ public:
 
   /** Throws std::runtime_error if the name is invalid, reserved or taken. */
   void registerDomain(const std::string& name, JsHandler handler);
+  /**
+   * Best effort: dropped while disconnected, or if the message is over 1 MiB. Throws
+   * std::runtime_error for an invalid or built-in domain name, an empty event name
+   * or params that are not JSON.
+   */
   void emit(const std::string& domain, const std::string& event, const std::string& json);
   /**
    * Copies the bytes for the reply of the handler now running and returns their

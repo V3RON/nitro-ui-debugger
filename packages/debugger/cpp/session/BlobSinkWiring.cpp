@@ -6,9 +6,11 @@
 
 namespace nitrodebugger {
 
-// WIRING(T4): the only place that connects JS `sendBlob` to the link. Return a
-// BlobSink whose `open` hands the bytes to the link's blob helper on `core` and
-// returns the channel id. Until then there are no channels and `sendBlob` throws.
+// WIRING(T4): the only place that connects JS `sendBlob` to the link. Once the
+// core has `openChannel(const Request&)`, include "core/Channel.hpp" and
+// "core/Core.hpp", name the parameter `core` and return
+// `std::make_shared<ChannelBlobSink<Core>>(core)`. Until then there are no
+// channels and `sendBlob` throws.
 std::shared_ptr<BlobSink> makeBlobSink(Core& /* core */) {
   return nullptr;
 }
