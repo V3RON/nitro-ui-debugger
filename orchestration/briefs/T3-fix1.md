@@ -1,5 +1,5 @@
 # T3 fix round 1: C++ core + C ABI
-Branch: `task/T3-core` (already exists; continue on it — `git switch task/T3-core` in your worktree, then `git merge main` to pick up the SPEC and protocol changes; resolve conflicts only in your own paths and `bun.lock` by taking `main`'s version). Read `orchestration/briefs/_common.md` and `orchestration/briefs/T3.md` first: same rules, same ownership, same acceptance checks.
+Branch: `task/T3-fix1`, made from the round 1 work: `git switch -c task/T3-fix1 task/T3-core` in your worktree, then `git merge main` to pick up the SPEC and protocol changes (resolve conflicts only in your own paths; for `bun.lock` take `main`'s version and rerun `bun install`). Read `orchestration/briefs/_common.md` and `orchestration/briefs/T3.md` first: same rules, same ownership, same acceptance checks.
 
 **Why:** the round 1 review (`orchestration/reviews/T3-r1.md`) returned CHANGES_REQUIRED, and the user decided the open wire question (D-8 in `orchestration/deviations.md`; SPEC §5.3 "Domain announcements" and Appendix C.1, now on `main`). The wire format and the C ABI freeze when this task merges, so get them right.
 
@@ -15,4 +15,4 @@ Branch: `task/T3-core` (already exists; continue on it — `git switch task/T3-c
 
 **Acceptance:** everything in `T3.md`, rerun in full: `packages/debugger/scripts/test-cpp.sh` (C99 header, plain, ASan+UBSan, TSan, symbols, Release) clean, run twice; `cd apps/example && bunx nitro-ui prepare` succeeds.
 
-**Finish with:** commits on `task/T3-core`, then a report with Summary, Files, Checks (commands + output), a table mapping each review finding you addressed to its fix and test, Spec gaps, Deviations, Open risks.
+**Finish with:** commits on `task/T3-fix1`, then a report with Summary, Files, Checks (commands + output), a table mapping each review finding you addressed to its fix and test, Spec gaps, Deviations, Open risks.
