@@ -1,0 +1,76 @@
+#!/usr/bin/env bash
+# Host tests for the C++ core: plain, ASan + UBSan, TSan, then the symbol checks.
+set -euo pipefail
+
+package="$(cd "$(dirname "$0")/.." && pwd)"
+tests="$package/test/cpp"
+build="$(mktemp -d "${TMPDIR:-/tmp}/nd-test-cpp.XXXXXX")"
+trap 'rm -rf "$build"' EXIT
+
+CC="${CC:-clang}"
+CXX="${CXX:-clang++}"
+includes=(-I"$package/cpp" -I"$tests")
+cflags=(-std=c99 -Wall -Wextra -Werror "${includes[@]}")
+cxxflags=(-std=c++20 -Wall -Wextra -Werror "${includes[@]}")
+link=(-pthread)
+# Linux exports an executable's symbols to dlsym only on request.
+if [[ "$(uname)" == Linux ]]; then link+=(-rdynamic -ldl); fi
+
+echo "== nitro_debug.h as C99"
+"$CC" -std=c99 -Wall -Werror -I"$package/cpp" -c "$tests/header_c99.c" -o "$build/header_c99.o"
+"$CC" "${cflags[@]}" -pedantic -c "$tests/header_c99.c" -o "$build/header_c99.o"
+
+run() {
+  local name="$1"
+  shift
+  local out="$build/$name"
+  mkdir -p "$out"
+  echo "== $name"
+  local pids=()
+  local source
+  for source in "$package"/cpp/core/*.cpp "$tests"/*.cpp; do
+    "$CXX" "${cxxflags[@]}" -g -O1 -DNITRO_DEBUGGER_ENABLED=1 "$@" -c "$source" -o "$out/$(basename "$source" .cpp).o" &
+    pids+=($!)
+  done
+  "$CC" "${cflags[@]}" -g -O1 "$@" -c "$tests/third_party.c" -o "$out/third_party.o"
+  local pid
+  for pid in "${pids[@]}"; do wait "$pid"; done
+  "$CXX" "$@" "$out"/*.o "${link[@]}" -o "$out/tests"
+  "$out/tests"
+}
+
+run plain
+UBSAN_OPTIONS=print_stacktrace=1 run asan-ubsan -fsanitize=address,undefined -fno-sanitize-recover=all
+TSAN_OPTIONS=halt_on_error=1 run tsan -fsanitize=thread
+
+echo "== symbols"
+# `nm -g` output, defined symbols only, without the Mach-O underscore.
+defined() { nm -g "$@" | awk 'NF == 3 && $2 != "U" { sub(/^_/, "", $3); print $3 }'; }
+
+defined "$build/plain/tests" | grep -x nitro_debug_api_v1 >/dev/null || { echo "nitro_debug_api_v1 is not exported"; exit 1; }
+echo "nitro_debug_api_v1 is exported"
+
+if defined "$build/plain/nd_yyjson.o" | grep -v '^nd_' | grep -E '^(unsafe_)?yyjson_'; then
+  echo "unprefixed yyjson symbols: add them to cpp/core/nd_yyjson_prefix.h"
+  exit 1
+fi
+echo "yyjson symbols are prefixed"
+
+echo "== Release: nothing is compiled without DEBUG"
+mkdir -p "$build/release" "$build/debug"
+for source in "$package"/cpp/core/*.cpp; do
+  name="$(basename "$source" .cpp)"
+  "$CXX" "${cxxflags[@]}" -O1 -DNDEBUG -c "$source" -o "$build/release/$name.o"
+done
+if [[ -n "$(defined "$build"/release/*.o)" ]]; then
+  defined "$build"/release/*.o
+  echo "Release objects define symbols"
+  exit 1
+fi
+echo "Release objects define no symbols"
+# DEBUG alone turns the core on, which is how SwiftPM builds it.
+"$CXX" "${cxxflags[@]}" -DDEBUG -c "$package/cpp/core/CApi.cpp" -o "$build/debug/CApi.o"
+defined "$build/debug/CApi.o" | grep -x nitro_debug_api_v1 >/dev/null || { echo "DEBUG does not enable the core"; exit 1; }
+echo "DEBUG enables the core"
+
+echo "All checks passed."

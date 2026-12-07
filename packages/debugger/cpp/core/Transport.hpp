@@ -1,0 +1,41 @@
+// How the core reaches the network. Platforms implement Transport (T5, T6); the
+// binary link (T4) implements LinkLayer. The core itself never opens a socket.
+#pragma once
+
+#include <cstdint>
+#include <memory>
+#include <string>
+#include <vector>
+
+namespace nitrodebugger {
+
+/**
+ * One open socket. All methods are thread-safe and must not block.
+ *
+ * `sendText` and `sendBinary` must not call back into the Core before they
+ * return: the core may hold its lock around them. `close` may.
+ */
+class Transport {
+public:
+  virtual ~Transport() = default;
+  virtual void sendText(std::string text) = 0;
+  virtual void sendBinary(std::vector<uint8_t> frame) = 0;
+  virtual void close(uint16_t code, const std::string& reason) = 0;
+};
+
+class LinkLayer {
+public:
+  virtual ~LinkLayer() = default;
+  /**
+   * A socket opened. Returns the transport the core writes its JSON to: `raw`,
+   * or a wrapper that schedules text against bulk data. Called before `hello`,
+   * on the thread that reported the socket; the same rules as Transport apply.
+   */
+  virtual std::shared_ptr<Transport> connected(uint64_t connection, std::shared_ptr<Transport> raw) = 0;
+  /** A binary frame arrived. Routing thread. */
+  virtual void binary(uint64_t connection, std::vector<uint8_t> frame) = 0;
+  /** The socket is gone. Routing thread. */
+  virtual void disconnected(uint64_t connection) = 0;
+};
+
+} // namespace nitrodebugger
