@@ -4,11 +4,12 @@
 //   bun device-check.ts check [blobBytes…] round trips against the `DeviceCheck` JS domain; exits 1 on
 //                                          the first failure. No sizes: no blob step.
 //   MANY=100 bun device-check.ts check     also that many 4 KiB blobs, one after another
+//   DEVICE=<deviceKey> …                   the device to check, when several are connected
 //   bun device-check.ts state              each device's `Device.state` (its connectionId and generation)
 import { createLink, SystemClock, type LinkChannel, type Logger } from 'nitro-ui-debugger-link'
 import { BunClientTransport } from 'nitro-ui-debugger-link/bun'
 
-import { checksum, pattern } from './pattern'
+import { checksum, pattern } from '../../../../apps/example/src/debug/pattern'
 
 type Json = Record<string, any>
 
@@ -100,7 +101,8 @@ function expect(condition: boolean, what: string): void {
 async function devices(): Promise<Json[]> {
   const { message } = await request('Hub.listDevices')
   const list = Array.isArray(message.result) ? message.result : message.result.devices
-  return list.filter((device: Json) => device.connected)
+  const only = process.env.DEVICE
+  return list.filter((device: Json) => device.connected && (only === undefined || device.deviceKey === only))
 }
 
 async function readAll(channel: LinkChannel): Promise<Uint8Array> {
@@ -151,7 +153,10 @@ if (mode === 'watch') {
   expect(echo.echo.text === 'żółć 🚀' && echo.generation === state.generation, 'a JS domain round trip')
 
   await result('DeviceCheck.enable', undefined, device)
-  await event((m) => m.method === 'DeviceCheck.enabledChanged' && m.params.enabled === true, 'enabledChanged')
+  await event(
+    (m) => m.method === 'DeviceCheck.enabledChanged' && m.device === device && m.params.enabled === true,
+    'enabledChanged',
+  )
   expect((await result('DeviceCheck.echo', {}, device)).enabled === true, 'enable reached the JS listener')
   await result('DeviceCheck.disable', undefined, device)
   expect((await result('DeviceCheck.echo', {}, device)).enabled === false, 'disable reached the JS listener')

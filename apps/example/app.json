@@ -4,5 +4,8 @@
     "node_modules/nitro-ui-glass",
     "node_modules/nitro-ui-debugger",
     "Modules/ThirdPartySample"
-  ]
+  ],
+  "bundler": {
+    "plugins": [["nitro-ui-debugger/plugin", { "logFile": ".nitro/debugger-hub.log" }]]
+  }
 }

@@ -510,9 +510,9 @@ class HubServer implements Hub {
       .then(async () => {
         const relayed = inbound.length === 0 ? undefined : await this.#relay.connect(from, inbound, destination)
         const outbound = relayed === undefined ? text : rewriteEnvelope(text, { channels: relayed.ids })
-        if (destination.sendText(outbound, priority) || destination.closed) return
+        if (destination.sendText(outbound, priority)) return relayed?.start()
         relayed?.abort()
-        dropped()
+        if (!destination.closed) dropped()
       })
       .catch((error: unknown) => {
         this.#logger.warn(`could not relay a message from ${from.label}: ${String(error)}`)
