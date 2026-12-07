@@ -54,3 +54,9 @@ Accepted in review T10a-r1.
 
 ## D-15 (user decision, 2026-12-07): two-way heartbeat at 2 s
 Both sides notice a dead WebSocket in about 6 s. The device pings the hub at least every 2 s (acknowledgement pings count) and closes its socket after 3 intervals with no pong, then reconnects as usual. The hub's heartbeat drops from 5 s to 2 s, still closing after 3 missed pongs. No wire change; SPEC §5.1 and §6.2 change. Trade-off accepted: an app paused at a native breakpoint for more than about 6 s drops off and reconnects on resume, with a new `connectionId`. Built in T13, which also adds a per-attempt connect timeout on iOS.
+
+## D-16 (user decisions, 2026-12-07): docs direction; SPEC out of the repository
+- The project is positioned as "the universal debugger backend for NitroUI libraries"; README follows Rozenite's structure, credited to @V3RON, no company names.
+- `SPEC.md` is removed from the repository (`353cc8f`); a copy is kept outside it for the orchestration. Docs no longer cite spec sections. Code comments still cite `§` numbers from it.
+- Physical devices are treated as working in the docs.
+- T13 no longer edits `SPEC.md` or `docs/`; the orchestrator adds its doc lines after it merges.
