@@ -4,7 +4,7 @@ Last update: 2026-12-07. **Orchestration running.** Repo: https://github.com/V3R
 
 ## Next step
 
-Wave 1 running: T1, T2 merged; T3 in review. T3 must not merge before Q1 is settled (wire freeze). Delegated (Sonnet 5.5, effort high, worktrees) from a thread in the repo's own T3 project. On each report: check the report sections (§8.1), then start a fresh Opus reviewer per §7.
+Wave 1 running: T1, T2 merged. T3 CHANGES_REQUIRED; fix round 1 and T8 (brief drafted, briefs/T8.md) wait on Q1. Delegated (Sonnet 5.5, effort high, worktrees) from a thread in the repo's own T3 project. On each report: check the report sections (§8.1), then start a fresh Opus reviewer per §7.
 
 ## Tasks
 
@@ -13,7 +13,7 @@ Wave 1 running: T1, T2 merged; T3 in review. T3 must not merge before Q1 is sett
 | T0 | done | main | orchestrator | n/a | bun install + nitro-ui prepare OK; deviations D-1…D-5 |
 | T1 | done | main | `wave1-T1-r0`; reviewer `rev-T1-r1` | 1 | PASS (reviews/T1-r1.md); orchestrator fixed 2 minors (bd90e8a: ping re-ask, onPong/heartbeat); D-7; merged |
 | T2 | done | main | `wave1-T2-r0`; reviewer `rev-T2-r1` | 1 | PASS (reviews/T2-r1.md); orchestrator fixed 3 minors + 2 nits (5563dc8); merged |
-| T3 | in review | task/T3-core | `wave1-T3-r0`; reviewer `rev-T3-r1` | 1 | report in (b12e906); 54 host tests clean plain/ASan+UBSan/TSan; wire gaps pending user (Q1) |
+| T3 | changes required | task/T3-core | `wave1-T3-r0`; reviewer `rev-T3-r1` | 1 | CHANGES_REQUIRED (reviews/T3-r1.md): enable before register; native unregister unannounced (needs Q1). Fix round 1 waits for the user's Q1 answer |
 | T4 | blocked (T1, T3) | | | | |
 | T5 | blocked (T3, T4, T7) | | | | |
 | T6 | blocked (T3, T4, T7) | | | | |
@@ -41,6 +41,6 @@ Wave 1 running: T1, T2 merged; T3 in review. T3 must not merge before Q1 is sett
 
 ## Open questions for the user
 
-1. **JS domains on the wire (must settle before T3 merges, when the wire format freezes).** §5.3 says `Target.created` lists the JS domains, but JS registers them after the session exists. T3 implemented re-sending `Target.created` with the updated list. Orchestrator's recommendation: one source-agnostic scheme — `Device.domainAdded { name, version }` for every domain (native or JS), a new `Device.domainRemoved { name }` (native `unregister_domain`, and JS domains dropped on reload), and no `domains` on `Target.created`. Awaiting the user's OK. Related T3 choice: enables are cleared when the socket drops; the hub re-sends `enable` on reconnect.
+1. **Domain announcements (blocks T3 fix round 1 and T8; must settle before T3 merges).** T3 re-sends `Target.created` with the list; T3-r1 rejects that and also found native `unregister_domain` has no wire message. The hub needs a domain's owner for the 5 s JS timeout (§7.5) and `Hub.listDevices` targets. Recommendation: `Device.domainAdded { name, version, target?: "js", generation? }` for every domain (owner fields only for JS; a new owner for a known name is a move), new `Device.domainRemoved { name }` (native unregister; each JS domain dropped on reload), `Target.created`/`destroyed { target, generation }` without `domains`. Alternative: device enforces the JS 5 s timeout and the wire never carries the owner.
 2. ~~Log/Screenshot shapes~~: resolved, see Decisions.
 3. **`Hub.*` payloads T2 chose (D-6, needed before T8):** `Hub.time` → `{ now }`, `Hub.deviceRemoved` → `{ deviceKey }`, `Hub.listDevices` targets → `{ target, generation, domains }[]`. Recommendation: accept.
