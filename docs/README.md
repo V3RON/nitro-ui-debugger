@@ -47,11 +47,13 @@ The hub starts when the dev server builds its first bundle. The dev server's ter
 [nitro-ui-debugger] device iPhone 17 Pro (<device key>) connected: com.example.example on ios
 ```
 
-To see your app as a tool does, run this from the repository root:
+To see your app as a tool does, run this from your app's folder:
 
 ```sh
-bun docs/examples/tool/list-devices.ts
+bunx nitro-ui-debugger devices
 ```
+
+The same command-line tool [calls your app's methods and watches its events](CLI.md).
 
 To show your app's own data to tools, follow [Make your library debuggable](THIRD_PARTY.md#from-javascript). The same functions work in app code. A library that plugs into the debugger lists it as a peer dependency, so you install it as above; its instructions say what else to load.
 

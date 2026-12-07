@@ -1,7 +1,9 @@
-import { rmSync } from 'node:fs'
+import { mkdtempSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
 import { join, relative } from 'node:path'
 import { parseArgs, isDeepStrictEqual } from 'node:util'
 
+import { checksum, pattern } from '../apps/example/src/debug/pattern'
 import { startHub } from '../packages/debugger/plugin/hub'
 import { createLogger } from '../packages/debugger/plugin/log'
 import {
@@ -238,6 +240,88 @@ async function coldStart(target: Target): Promise<void> {
   })
 }
 
+const cli = (...args: string[]) => sh(['bunx', '--no-install', 'nitro-ui-debugger', ...args], { cwd: app })
+
+async function cliJson(...args: string[]): Promise<any> {
+  const { code, stdout, stderr } = await cli(...args)
+  expect(code === 0, `${args.join(' ')} exited ${code}: ${stderr || stdout}`)
+  expect(stdout.trimEnd().split('\n').length === 1, `${args.join(' ')} printed more than one line: ${stdout.slice(0, 300)}`)
+  return JSON.parse(stdout)
+}
+
+async function cliWatch(device: string): Promise<string> {
+  const command = [join(app, 'node_modules/.bin/nitro-ui-debugger'), 'watch', 'SampleSwiftKotlin', '--device', device]
+  const child = Bun.spawn(command, { cwd: app, stdin: 'ignore', stdout: 'pipe', stderr: 'pipe' })
+  try {
+    let stdout = ''
+    const reading = (async () => {
+      for await (const chunk of child.stdout) stdout += new TextDecoder().decode(chunk)
+    })()
+    await waitFor('two events from watch', () => stdout.split('\n').length > 2, 15_000, 50)
+    child.kill('SIGINT')
+    const [code, stderr] = await Promise.all([child.exited, new Response(child.stderr).text(), reading])
+    expect(code === 0 && child.signalCode === null, `watch ended with ${child.signalCode ?? code}: ${stderr}`)
+    const events = stdout.trimEnd().split('\n').map((line) => JSON.parse(line))
+    expect(events.every((e) => e.method === 'SampleSwiftKotlin.tick'), `watch printed ${stdout.slice(0, 300)}`)
+    const [first, second] = events.map((e) => e.params.seq as number)
+    expect(second === first! + 1, `ticks ${first} and ${second} are not in a row`)
+    return `${events.length} tick events as JSON lines, exit 0 on SIGINT`
+  } finally {
+    child.kill()
+  }
+}
+
+async function commandLine(targets: Target[], sims: Target[], emulated: Target[]): Promise<void> {
+  await check('4b `nitro-ui-debugger devices` lists every device', async () => {
+    const listed = (await cliJson('devices')) as DeviceInfo[]
+    for (const target of targets) {
+      const device = listed.find((info) => info.deviceKey === target.key)
+      expect(device && target.matches(device), `${target.label} is not in ${JSON.stringify(listed)}`)
+      expect(device.appId === appId && has(device, 'SampleSwiftKotlin'), `${target.label}: ${JSON.stringify(device)}`)
+    }
+    return listed.map((d) => `${d.platform} ${d.simulatorUdid ?? d.avdName}`).join(', ')
+  })
+  if (targets.length > 1) {
+    await check('4b without --device it lists the devices and exits 2', async () => {
+      const { code, stdout, stderr } = await cli('call', 'SampleSwiftKotlin.ping')
+      expect(code === 2 && stdout === '', `exit ${code}, stdout ${stdout}`)
+      expect(targets.every((target) => stderr.includes(target.key)), stderr)
+      return stderr.split('\n')[0]
+    })
+  }
+
+  const picked = [
+    ...sims.slice(0, 1).map((target) => ({ target, device: target.sampleArgs[1]!, by: 'simulator UDID' })),
+    ...emulated.map((target) => ({ target, device: target.sampleArgs[1]!, by: 'AVD name' })),
+  ]
+  const out = mkdtempSync(join(tmpdir(), 'e2e-cli-'))
+  defer("delete the CLI's blobs", () => rmSync(out, { recursive: true, force: true }))
+  for (const { target, device, by } of picked) {
+    await check(`4b call SampleSwiftKotlin.ping on ${target.label}`, async () => {
+      const params = { n: Date.now(), text: 'zażółć 🙂' }
+      const result = await cliJson('call', 'SampleSwiftKotlin.ping', JSON.stringify(params), '--device', device)
+      expect(isDeepStrictEqual(result, { pong: true, echo: params }), `replied ${JSON.stringify(result)}`)
+      return `chosen by ${by}, replied ${JSON.stringify(result)}`
+    })
+    await check(`4b call DeviceCheck.blob on ${target.label} saves the file`, async () => {
+      const size = 1024 * 1024 + 7
+      const prefix = target.key.slice(0, 10)
+      const params = JSON.stringify({ size })
+      const result = await cliJson('call', 'DeviceCheck.blob', params, '--device', prefix, '--out', out)
+      const bytes = new Uint8Array(await Bun.file(result.body.file).arrayBuffer())
+      expect(result.body.byteLength === size && bytes.length === size, `${bytes.length} bytes, not ${size}`)
+      expect(checksum(bytes) === result.checksum && Buffer.compare(bytes, pattern(size)) === 0, 'the bytes differ')
+      return `chosen by key prefix, ${size} bytes in ${relative(out, result.body.file)}, intact`
+    })
+    await check(`4b watch SampleSwiftKotlin on ${target.label}`, () => cliWatch(device))
+  }
+  await check('4b a protocol error is `code: message` and exit 4', async () => {
+    const { code, stderr } = await cli('call', 'SampleSwiftKotlin.nope', '--device', picked[0]!.device)
+    expect(code === 4 && stderr.startsWith('MethodNotFound: '), `exit ${code}: ${stderr}`)
+    return stderr.trim()
+  })
+}
+
 const gaveUp = /closed with 4002/
 const clock = (at: number) => new Date(at).toISOString().slice(11, 23)
 const seconds = (ms: number) => `${(ms / 1000).toFixed(2)} s`
@@ -442,6 +526,9 @@ await main(async () => {
   for (const target of targets) {
     for (const domain of samples) await check(`4 ${domain} on ${target.label}`, () => checkSample(target, domain))
   }
+
+  section('4b the command-line tool')
+  await commandLine(targets, sims, emulated)
 
   section('5 two simulators at once')
   if (sims.length === 2) await crossTalk(sims[0]!, sims[1]!)

@@ -1,0 +1,12 @@
+[
+  {
+    "deviceKey": "6d0a55112f218fb541425808390da8b02b296357",
+    "name": "iPhone 17 Pro",
+    "domains": [{ "name": "Sample", "version": 1 }, { "name": "SampleSwiftKotlin", "version": 1 }]
+  },
+  {
+    "deviceKey": "d2a2f3a851cf2e4d4a0cc26e0530edfecf80a702",
+    "name": "sdk_gphone64_arm64",
+    "domains": [{ "name": "Sample", "version": 1 }, { "name": "SampleSwiftKotlin", "version": 1 }]
+  }
+]

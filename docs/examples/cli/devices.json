@@ -1,0 +1,22 @@
+[
+  {
+    "deviceKey": "6d0a55112f218fb541425808390da8b02b296357",
+    "name": "iPhone 17 Pro",
+    "platform": "ios",
+    "appId": "com.example.example",
+    "model": "iPhone",
+    "osVersion": "27.0",
+    "simulatorUdid": "3E1B6C2A-9D44-4F0B-8A57-2C6E91D0B7F3",
+    "domains": [{ "name": "Sample", "version": 1 }, { "name": "SampleSwiftKotlin", "version": 1 }]
+  },
+  {
+    "deviceKey": "d2a2f3a851cf2e4d4a0cc26e0530edfecf80a702",
+    "name": "sdk_gphone64_arm64",
+    "platform": "android",
+    "appId": "com.example.example",
+    "model": "sdk_gphone64_arm64",
+    "osVersion": "16",
+    "avdName": "Pixel_8",
+    "domains": [{ "name": "Sample", "version": 1 }, { "name": "SampleSwiftKotlin", "version": 1 }]
+  }
+]
