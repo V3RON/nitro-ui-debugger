@@ -276,9 +276,9 @@ const seconds = (ms: number) => `${(ms / 1000).toFixed(2)} s`
 /**
  * Whether a time measured from the freeze, to the device's close line or to `Hub.deviceRemoved`, fits the
  * heartbeat: the side closes 6 s after its first ping the frozen path leaves unanswered, and that ping
- * goes out within 2 s of the freeze. So 6 to 8 s, and 0.5 s of room for log delivery and a busy Mac.
+ * goes out within 2 s of the freeze. So 6 to 8 s, and 1 s of room for log delivery and a busy Mac (the hub's own 2 s tick often lands at 8 s).
  */
-const inTime = (ms: number) => ms >= 5500 && ms <= 8500
+const inTime = (ms: number) => ms >= 5500 && ms <= 9000
 
 async function silentNetwork(server: DevServer, targets: Target[]): Promise<void> {
   await check('8 no heartbeat closed a socket in the run so far', async () => {

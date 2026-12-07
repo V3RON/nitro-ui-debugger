@@ -18,7 +18,7 @@ Open a WebSocket to `ws://127.0.0.1:9230/tool`. The port is the plugin's `port` 
 
 - Text frames carry one JSON message each. Binary frames carry [channels](#receive-bytes). A plain WebSocket is enough until you call something that returns bytes.
 - There's no authentication, and the hub listens on all network interfaces, so `/tool` is reachable from your local network. A connection with an `Origin` header is refused unless it's `localhost`, `127.0.0.1` or `[::1]`.
-- The hub pings every 5 seconds and drops a connection that misses 3 pongs. WebSocket libraries answer for you.
+- The hub pings every 2 seconds and drops a connection that misses 3 pongs, so a tool stopped for more than about 6 seconds (a breakpoint, for example) is dropped. WebSocket libraries answer for you.
 
 The TypeScript examples run on Bun and use `nitro-ui-debugger-link` and `nitro-ui-debugger-protocol`. Neither is on npm: add them as `workspace:*` dependencies inside this repository. Copy [`client.ts`](examples/tool/client.ts) to start; [`cart-tool.ts`](examples/tool/cart-tool.ts) uses it from start to finish.
 
@@ -254,7 +254,7 @@ export async function readChannel(channel: LinkChannel): Promise<Uint8Array> {
 |---|---|
 | 64 open channels per side on one connection | All devices share your 64. A reply that needs one more waits up to 20 seconds, then fails with `TargetUnavailable`. |
 | 30 seconds to accept a channel | It's reset. |
-| 60 seconds without reading while the sender waits | It's reset as `stalled`. A breakpoint in your tool can do this. |
+| 60 seconds without reading while the sender waits | It's reset as `stalled`. |
 | Text has no flow control | The hub holds a limited amount of unread JSON, then drops events and fails replies with `Internal`. Keep reading. |
 
 If the device disconnects, its channels fail on your side.

@@ -88,7 +88,7 @@ You can run several at once. Tools tell them apart by name, simulator UDID or AV
 
 The app saves the hub's address. From the second launch it connects before your JavaScript runs, so tools see it even if JavaScript fails to load.
 
-While the hub is unreachable, the app retries every 2 seconds. If you change the port or move to another machine, the new address is saved once your JavaScript loads.
+While the hub is unreachable, the app retries every 2 seconds. A connection that stops answering is noticed within about 8 seconds on both sides, and the app reconnects. If you change the port or move to another machine, the new address is saved once your JavaScript loads.
 
 ## Troubleshooting
 
@@ -118,5 +118,4 @@ The debugger has no authentication. The hub listens on all network interfaces, l
 
 - **Android emulator latency:** requests sent back to back take about 47 ms each through `adb reverse`.
 - **Android connects over `ws://` only**, not `wss://`.
-- **iOS has no time limit per connection attempt.** An attempt to a host that never answers lasts until the system gives up, and only then is retried.
-- **A network that dies silently goes unnoticed** by the app until TCP itself fails, on both platforms. The hub notices a silent app within about 20 seconds.
+- **A very slow link can be dropped.** The app and the hub ping each other every 2 seconds and close the connection after 6 seconds without an answer. If more than 6 seconds of data is queued ahead of a ping (several MiB of JSON on weak Wi-Fi, say), a healthy link is closed and reconnects.
