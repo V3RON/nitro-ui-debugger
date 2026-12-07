@@ -50,14 +50,14 @@ export class Relay {
   }
 
   /**
-   * Opens and pipes the matching channels on `destination`. Returns their ids, in order, and a way to abort
-   * just these channels, for a message that could not be sent after all.
+   * Opens the matching channels on `destination`. Returns their ids, in order, and what to do with these
+   * channels once the message naming them is queued (`start`) or could not be sent after all (`abort`).
    */
   async connect(
     source: Peer,
     inbound: readonly LinkChannel[],
     destination: Peer,
-  ): Promise<{ ids: string[]; abort: () => void }> {
+  ): Promise<{ ids: string[]; start: () => void; abort: () => void }> {
     const opened: LinkChannel[] = []
     const controller = new AbortController()
     const timer = this.clock.setTimer(CHANNEL_OPEN_TIMEOUT_MS, () =>
@@ -72,11 +72,21 @@ export class Relay {
     } finally {
       this.clock.cancel(timer)
     }
-    const pairs = inbound.map((channel, index) =>
-      this.#pipe({ peer: source, channel }, { peer: destination, channel: opened[index]! }),
-    )
+    const pairs = inbound.map((channel, index): Pair => {
+      const pair = [
+        { peer: source, channel },
+        { peer: destination, channel: opened[index]! },
+      ] as const
+      this.#pairs.add(pair)
+      return pair
+    })
     return {
       ids: opened.map((channel) => channel.id),
+      // why: a source that already stopped or ended its channel makes a pipe send STOP and END at once, and a
+      // peer that gets both before the message naming the channel forgets it before it can accept it.
+      start: () => {
+        for (const pair of pairs) this.#pipe(pair)
+      },
       abort: () => {
         for (const pair of pairs) this.#abort(pair, 'the message naming the channel was dropped')
       },
@@ -96,9 +106,8 @@ export class Relay {
     for (const { channel } of pair) channel.abort(reason)
   }
 
-  #pipe(a: Leg, b: Leg): Pair {
-    const pair = [a, b] as const
-    this.#pairs.add(pair)
+  #pipe(pair: Pair): void {
+    const [a, b] = pair
     const failed = (error: unknown) => {
       // `stopped` means a reader cancelled its direction; the other direction goes on.
       if (error instanceof LinkChannelError && error.reason === 'stopped') return
@@ -109,6 +118,5 @@ export class Relay {
       a.channel.readable.pipeTo(b.channel.writable).catch(failed),
       b.channel.readable.pipeTo(a.channel.writable).catch(failed),
     ]).finally(() => this.#pairs.delete(pair))
-    return pair
   }
 }
