@@ -1,0 +1,34 @@
+// Prefixes every external symbol of the vendored yyjson, so an app that links
+// another copy of yyjson gets no duplicate symbols. test-cpp.sh checks the list.
+#pragma once
+
+#define unsafe_yyjson_equals nd_unsafe_yyjson_equals
+#define unsafe_yyjson_mut_equals nd_unsafe_yyjson_mut_equals
+#define unsafe_yyjson_str_pool_grow nd_unsafe_yyjson_str_pool_grow
+#define unsafe_yyjson_val_pool_grow nd_unsafe_yyjson_val_pool_grow
+#define yyjson_alc_dyn_free nd_yyjson_alc_dyn_free
+#define yyjson_alc_dyn_new nd_yyjson_alc_dyn_new
+#define yyjson_alc_pool_init nd_yyjson_alc_pool_init
+#define yyjson_doc_mut_copy nd_yyjson_doc_mut_copy
+#define yyjson_locate_pos nd_yyjson_locate_pos
+#define yyjson_mut_doc_free nd_yyjson_mut_doc_free
+#define yyjson_mut_doc_imut_copy nd_yyjson_mut_doc_imut_copy
+#define yyjson_mut_doc_mut_copy nd_yyjson_mut_doc_mut_copy
+#define yyjson_mut_doc_new nd_yyjson_mut_doc_new
+#define yyjson_mut_doc_set_str_pool_size nd_yyjson_mut_doc_set_str_pool_size
+#define yyjson_mut_doc_set_val_pool_size nd_yyjson_mut_doc_set_val_pool_size
+#define yyjson_mut_val_imut_copy nd_yyjson_mut_val_imut_copy
+#define yyjson_mut_val_mut_copy nd_yyjson_mut_val_mut_copy
+#define yyjson_mut_val_write_buf nd_yyjson_mut_val_write_buf
+#define yyjson_mut_val_write_opts nd_yyjson_mut_val_write_opts
+#define yyjson_mut_write_buf nd_yyjson_mut_write_buf
+#define yyjson_mut_write_opts nd_yyjson_mut_write_opts
+#define yyjson_read_number nd_yyjson_read_number
+#define yyjson_read_opts nd_yyjson_read_opts
+#define yyjson_val_mut_copy nd_yyjson_val_mut_copy
+#define yyjson_val_write_buf nd_yyjson_val_write_buf
+#define yyjson_val_write_opts nd_yyjson_val_write_opts
+#define yyjson_version nd_yyjson_version
+#define yyjson_write_buf nd_yyjson_write_buf
+#define yyjson_write_number nd_yyjson_write_number
+#define yyjson_write_opts nd_yyjson_write_opts
