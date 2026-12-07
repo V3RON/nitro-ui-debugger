@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# Host tests for the C++ core: plain, ASan + UBSan, TSan, then the symbol checks.
+# Host tests for the C++ core and link: plain, ASan + UBSan, TSan, then the symbol checks. Each pass
+# also runs the link against the TypeScript one over a WebSocket (needs `bun install` at the root).
 set -euo pipefail
 
 package="$(cd "$(dirname "$0")/.." && pwd)"
@@ -9,9 +10,10 @@ trap 'rm -rf "$build"' EXIT
 
 CC="${CC:-clang}"
 CXX="${CXX:-clang++}"
+fixtures="$package/test/link-fixtures"
 includes=(-I"$package/cpp" -I"$tests")
 cflags=(-std=c99 -Wall -Wextra -Werror "${includes[@]}")
-cxxflags=(-std=c++20 -Wall -Wextra -Werror "${includes[@]}")
+cxxflags=(-std=c++20 -Wall -Wextra -Werror "${includes[@]}" -DND_LINK_FIXTURES="\"$fixtures\"")
 link=(-pthread)
 # Linux exports an executable's symbols to dlsym only on request.
 if [[ "$(uname)" == Linux ]]; then link+=(-rdynamic -ldl); fi
@@ -19,6 +21,9 @@ if [[ "$(uname)" == Linux ]]; then link+=(-rdynamic -ldl); fi
 echo "== nitro_debug.h as C99"
 "$CC" -std=c99 -Wall -Werror -I"$package/cpp" -c "$tests/header_c99.c" -o "$build/header_c99.o"
 "$CC" "${cflags[@]}" -pedantic -c "$tests/header_c99.c" -o "$build/header_c99.o"
+
+echo "== link fixtures match packages/link"
+(cd "$package" && bun test ./test/link-fixtures/golden.test.ts ./test/link-fixtures/transcripts.test.ts)
 
 run() {
   local name="$1"
@@ -28,15 +33,23 @@ run() {
   echo "== $name"
   local pids=()
   local source
-  for source in "$package"/cpp/core/*.cpp "$tests"/*.cpp; do
+  for source in "$package"/cpp/core/*.cpp "$package"/cpp/link/*.cpp "$tests"/*.cpp "$tests"/link/*.cpp; do
     "$CXX" "${cxxflags[@]}" -g -O1 -DNITRO_DEBUGGER_ENABLED=1 "$@" -c "$source" -o "$out/$(basename "$source" .cpp).o" &
     pids+=($!)
   done
   "$CC" "${cflags[@]}" -g -O1 "$@" -c "$tests/third_party.c" -o "$out/third_party.o"
   local pid
   for pid in "${pids[@]}"; do wait "$pid"; done
+  # The bridge is a program of its own: the same core and link, with its own main.
+  local objects=()
+  for source in "$package"/cpp/core/*.cpp "$package"/cpp/link/*.cpp; do
+    objects+=("$out/$(basename "$source" .cpp).o")
+  done
+  "$CXX" "${cxxflags[@]}" -g -O1 -DNITRO_DEBUGGER_ENABLED=1 "$@" "$tests/link/bridge/bridge_main.cpp" \
+    "${objects[@]}" "${link[@]}" -o "$out/bridge"
   "$CXX" "$@" "$out"/*.o "${link[@]}" -o "$out/tests"
   "$out/tests"
+  (cd "$package" && ND_BRIDGE_BIN="$out/bridge" bun test ./test/link-fixtures/bridge.test.ts)
 }
 
 run plain
@@ -66,7 +79,7 @@ echo "yyjson symbols are prefixed"
 
 echo "== Release: nothing is compiled without DEBUG"
 mkdir -p "$build/release" "$build/debug"
-for source in "$package"/cpp/core/*.cpp; do
+for source in "$package"/cpp/core/*.cpp "$package"/cpp/link/*.cpp; do
   name="$(basename "$source" .cpp)"
   "$CXX" "${cxxflags[@]}" -O1 -DNDEBUG -c "$source" -o "$build/release/$name.o"
 done
