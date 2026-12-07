@@ -5,10 +5,15 @@
   "type": "module",
   "exports": {
     ".": "./src/index.ts",
-    "./agent": "./src/agent.ts"
+    "./agent": "./src/agent.ts",
+    "./plugin": "./plugin/index.ts"
   },
   "imports": {
     "#nitro/*": "./nitrogen/generated/shared/javascript/*.cjs"
+  },
+  "dependencies": {
+    "nitro-ui-debugger-link": "workspace:*",
+    "nitro-ui-debugger-protocol": "workspace:*"
   },
   "peerDependencies": {
     "nitro-core": "1.0.0-alpha.nightly.137.gd4793c40b8b8",
@@ -20,6 +25,7 @@
     "nitro-ui-dev": "0.4.0",
     "nitro-ui-renderer": "0.4.0",
     "@types/bun": "1.3.14",
+    "rolldown": "1.3.4",
     "typescript": "5.9.3"
   }
 }
