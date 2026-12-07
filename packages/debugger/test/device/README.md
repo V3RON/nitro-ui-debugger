@@ -11,8 +11,8 @@ Runs the whole stack on one simulator: the app, the dev server with its hub, and
 4. Launch: `xcrun simctl launch <udid> <bundle id> -NitroUIDevServerURL http://localhost:8081`.
 5. From this directory:
    - `bun device-check.ts watch` prints what the hub pushes to tools (`Target.*`, `Device.domain*`);
-   - `bun device-check.ts check 262144 1048576` round-trips the `DeviceCheck` JS domain, checks
-     `enable` / `disable`, and receives blobs of those sizes with `sendBlob`. Leave the sizes out to
-     skip blobs.
+   - `MANY=100 bun device-check.ts check 262144 1048576 6291456` round-trips the `DeviceCheck` JS
+     domain, checks `enable` / `disable`, receives `sendBlob` blobs of those sizes, then 100 small
+     ones on the same socket. Leave the sizes and `MANY` out to skip blobs.
 
 Native log lines: `xcrun simctl spawn <udid> log stream --predicate 'subsystem == "nitro-ui-debugger"'`.

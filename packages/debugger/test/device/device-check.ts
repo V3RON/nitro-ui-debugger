@@ -3,6 +3,7 @@
 //   bun device-check.ts watch              prints every message the hub pushes, until killed
 //   bun device-check.ts check [blobBytes…] round trips against the `DeviceCheck` JS domain; exits 1 on
 //                                          the first failure. No sizes: no blob step.
+//   MANY=100 bun device-check.ts check     also that many 4 KiB blobs, one after another
 import { createLink, SystemClock, type LinkChannel, type Logger } from 'nitro-ui-debugger-link'
 import { BunClientTransport } from 'nitro-ui-debugger-link/bun'
 
@@ -104,14 +105,23 @@ async function devices(): Promise<Json[]> {
 async function readAll(channel: LinkChannel): Promise<Uint8Array> {
   const chunks: Uint8Array[] = []
   const reader = channel.readable.getReader()
+  // A device stops a blob's other direction itself, so draining is all a tool does (D-12).
   for (;;) {
     const { value, done } = await reader.read()
     if (done) break
     chunks.push(value)
   }
-  // Both directions have to end for either side to free the channel's slot.
-  await channel.writable.close()
   return Buffer.concat(chunks)
+}
+
+/** One `DeviceCheck.blob`, read to the end and compared with what was asked for. */
+async function blob(size: number, device: string): Promise<{ bytes: Uint8Array; intact: boolean }> {
+  const { message, channels } = await request('DeviceCheck.blob', { size }, device)
+  if (message.error) throw new Error(`DeviceCheck.blob failed: ${message.error.message}`)
+  if (channels.length !== 1 || message.result.body.channel !== 0) throw new Error('not one channel in the reply')
+  const bytes = await readAll(channels[0]!)
+  const sum = checksum(bytes)
+  return { bytes, intact: bytes.length === size && sum === message.result.checksum && sum === checksum(pattern(size)) }
 }
 
 if (mode === 'watch') {
@@ -136,16 +146,19 @@ if (mode === 'watch') {
 
   for (const size of rest.map(Number)) {
     const started = performance.now()
-    const { message, channels } = await request('DeviceCheck.blob', { size }, device)
-    if (message.error) throw new Error(`DeviceCheck.blob failed: ${message.error.message}`)
-    expect(channels.length === 1 && message.result.body.channel === 0, `blob ${size}: one channel in the reply`)
-    const bytes = await readAll(channels[0]!)
+    const { bytes, intact } = await blob(size, device)
     const ms = performance.now() - started
     print(`blob ${size}: ${bytes.length} bytes in ${ms.toFixed(0)} ms, checksum ${checksum(bytes)}`)
-    expect(
-      bytes.length === size && checksum(bytes) === message.result.checksum && checksum(bytes) === checksum(pattern(size)),
-      `blob ${size}: the bytes arrived intact`,
-    )
+    expect(intact, `blob ${size}: one channel, and the bytes arrived intact`)
+  }
+  // More than the 64 channels a link keeps open at once: each blob has to free its slot.
+  const many = Number(process.env.MANY ?? 0)
+  if (many > 0) {
+    const started = performance.now()
+    let arrived = 0
+    for (let i = 0; i < many; i++) if ((await blob(4096, device)).intact) arrived++
+    print(`${many} blobs of 4096 bytes in ${(performance.now() - started).toFixed(0)} ms`)
+    expect(arrived === many, `${arrived} of ${many} blobs on one socket arrived intact`)
   }
   print('all checks passed')
   done = true
