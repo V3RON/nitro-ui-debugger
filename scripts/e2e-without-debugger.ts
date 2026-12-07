@@ -1,12 +1,13 @@
 // An app built without the debugger (SPEC §8.2, §13): the example, with the sample module that binds to it
-// optionally, on a simulator and an emulator. It launches, the module finds nothing and says nothing, and the
-// process is alive 10 s later.
+// optionally through the C header, on a simulator and an emulator. It launches, the module finds nothing and
+// says nothing, and the process is alive 10 s later.
 //
 //   bun scripts/e2e-without-debugger.ts [--ios | --android] [--skip-build] [--avd Pixel_8]
 //
 // For the run only it takes the debugger out of apps/example: from `app.json` `modules` and `package.json`
 // (the CLI links every direct dependency with a native module, listed or not), then `bun install`, and with it
-// the bundler plugin and the fixture, which an app without the debugger has no use for. At the end the files and
+// the bundler plugin, the fixture, which an app without the debugger has no use for, and the two sample
+// libraries that peer-depend on the debugger (SampleSwiftKotlin and SampleJs). At the end the files and
 // bun.lock are put back and `bun install --frozen-lockfile` confirms it; copies are kept in
 // apps/example/.nitro/e2e/without-debugger should the run be killed.
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
@@ -62,7 +63,7 @@ const { values: flags } = parseArgs({
 const ios = flags.ios || !flags.android
 const android = flags.android || !flags.ios
 
-const jsMarkers = ['DeviceCheck.echo', '__nitroUIDebuggerSession', 'the debugger did not start']
+const jsMarkers = ['DeviceCheck.echo', 'SampleJs.ping', '__nitroUIDebuggerSession', 'the debugger did not start']
 /** What the module logs when it finds the debugger; the control for reading the logs. */
 const registered = 'registered the Sample domain with the debugger'
 
@@ -91,16 +92,24 @@ async function removeDebugger(): Promise<void> {
   keep(join(repo, 'bun.lock'))
   edit('app.json', (text) => {
     const config = JSON.parse(text) as { modules: string[]; bundler?: unknown }
-    config.modules = config.modules.filter((module) => module !== 'node_modules/nitro-ui-debugger')
+    const removed = ['node_modules/nitro-ui-debugger', 'Modules/SampleSwiftKotlin']
+    config.modules = config.modules.filter((module) => !removed.includes(module))
     delete config.bundler
     return json(config)
   })
   edit('package.json', (text) => {
     const manifest = JSON.parse(text) as { dependencies: Record<string, string> }
-    delete manifest.dependencies['nitro-ui-debugger']
+    for (const name of ['nitro-ui-debugger', 'app-sampleswiftkotlin', 'app-samplejs']) delete manifest.dependencies[name]
     return json(manifest)
   })
-  edit('src/index.tsx', (text) => text.replace(/^if \(__DEV__\) require\('\.\/debug\/fixture'\)\n/m, ''))
+  // Every line that loads the fixture or one of the two libraries.
+  edit('src/index.tsx', (text) => {
+    const loads = /debug\/fixture'\)|app-samplejs\/debug|app-sampleswiftkotlin|SampleSwiftKotlin\(\)/
+    return text
+      .split('\n')
+      .filter((line) => !loads.test(line))
+      .join('\n')
+  })
   await run(['bun', 'install'], { cwd: repo })
   const linked = join(app, 'node_modules/nitro-ui-debugger')
   log(`bun install ran without the dependency; ${relative(repo, linked)} ${existsSync(linked) ? 'is still' : 'is not'} there`)
@@ -111,6 +120,7 @@ async function checkBuild(platform: string, files: string[], directory: string, 
     const listing = await symbols(files, isAndroid)
     expect(listing.includes(sample), `no ${sample}: the sample module is not in the build`)
     expect(!listing.includes('HybridDebugSession'), "the debugger module's HybridObject is in the build")
+    expect(!listing.includes('SampleSwiftKotlin'), 'the sample that needs the debugger is in the build')
     const found = debuggerSymbolsIn(listing)
     expect(found.length === 0, `found ${found.join('; ')}`)
     const js = await filesHolding(filesUnder(directory), jsMarkers)

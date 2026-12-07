@@ -64,10 +64,11 @@ const noControl = (what: string) =>
 const ios = flags.ios || !flags.android
 const android = flags.android || !flags.ios
 
-/** Strings of the agent, the facade and the example's fixture, which no other code has. */
+/** Strings of the agent, the facade, the example's fixture and the JS sample, which no other code has. */
 const jsMarkers = [
   'DeviceCheck.echo',
   'DeviceCheck.blob',
+  'SampleJs.ping',
   '__nitroUIDebuggerSession',
   'the debugger did not start',
   'could not connect to the hub',

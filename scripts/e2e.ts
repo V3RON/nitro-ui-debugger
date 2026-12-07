@@ -60,6 +60,8 @@ const android = flags.android || !flags.ios
 
 const deviceCheck = join(repo, 'packages/debugger/test/device/device-check.ts')
 const sampleCheck = join(app, 'Modules/ThirdPartySample/tools/check.ts')
+/** The sample libraries' domains: through the C header, the Swift and Kotlin APIs, and the JS API. */
+const samples = ['Sample', 'SampleSwiftKotlin', 'SampleJs']
 
 /** A device of this run, as the script knows it and, once connected, as the hub names it. */
 type Target = {
@@ -80,7 +82,7 @@ const state = (target: Target) => tool.result('Device.state', undefined, target.
 
 const has = (info: DeviceInfo, domain: string) => info.domains.some(({ name }) => name === domain)
 
-/** Waits until every target is connected with its native `Sample` and its JS `DeviceCheck` domain. */
+/** Waits until every target is connected with the samples' domains and the app's `DeviceCheck`. */
 async function connected(targets: Target[], timeoutMs = 120_000): Promise<DeviceInfo[]> {
   let seen: DeviceInfo[] = []
   try {
@@ -89,7 +91,7 @@ async function connected(targets: Target[], timeoutMs = 120_000): Promise<Device
       async () => {
         seen = await tool.devices()
         const found = targets.map((target) => seen.find((info) => target.matches(info)))
-        if (!found.every((info) => info && has(info, 'Sample') && has(info, 'DeviceCheck'))) return undefined
+        if (!found.every((info) => info && [...samples, 'DeviceCheck'].every((name) => has(info, name)))) return undefined
         targets.forEach((target, i) => (target.key = found[i]!.deviceKey))
         return found as DeviceInfo[]
       },
@@ -126,8 +128,9 @@ async function checkDeviceCheck(target: Target, sizes: number[], many: number): 
   return `round trip, enable/disable${blobs}${many ? `, ${many} small blobs on one socket` : ''}`
 }
 
-async function checkSample(target: Target): Promise<string> {
-  const out = await subprocess(['bun', sampleCheck, '--url', `ws://localhost:${hubPort}/tool`, ...target.sampleArgs])
+async function checkSample(target: Target, domain: string): Promise<string> {
+  const url = `ws://localhost:${hubPort}/tool`
+  const out = await subprocess(['bun', sampleCheck, '--domain', domain, '--url', url, ...target.sampleArgs])
   return `${out.split('\n').filter((line) => line.startsWith('ok ')).length} checks of ThirdPartySample/tools/check.ts`
 }
 
@@ -345,8 +348,10 @@ await main(async () => {
     )
   }
 
-  section('4 Sample')
-  for (const target of targets) await check(`4 Sample on ${target.label}`, () => checkSample(target))
+  section('4 sample libraries')
+  for (const target of targets) {
+    for (const domain of samples) await check(`4 ${domain} on ${target.label}`, () => checkSample(target, domain))
+  }
 
   section('5 two simulators at once')
   if (sims.length === 2) await crossTalk(sims[0]!, sims[1]!)
@@ -375,7 +380,9 @@ await main(async () => {
   })
   if (back) {
     for (const target of targets) {
-      await check(`6 Sample on ${target.label} after the restart`, () => checkSample(target))
+      for (const domain of samples) {
+        await check(`6 ${domain} on ${target.label} after the restart`, () => checkSample(target, domain))
+      }
       await check(`6 DeviceCheck on ${target.label} after the restart`, () =>
         checkDeviceCheck(target, [256 * 1024], 0),
       )

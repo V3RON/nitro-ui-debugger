@@ -1,2 +1,2 @@
-// The app's tsconfig loads no Node types. This is the one `require` the app uses (see `index.tsx`).
-declare function require(id: './debug/fixture'): unknown
+// The app's tsconfig loads no Node types. These are the `require`s the app uses (see `index.tsx`).
+declare function require(id: './debug/fixture' | 'app-samplejs/debug'): unknown

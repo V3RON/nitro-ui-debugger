@@ -18,5 +18,5 @@
       "nitro-ui-debugger-protocol": ["../../packages/protocol/src/index.ts"]
     }
   },
-  "include": ["*.ts", "app/*.ts", "tool/*.ts", "test/*.ts"]
+  "include": ["*.ts", "app/*.ts", "tool/*.ts", "test/*.ts", "../../apps/example/Modules/SampleJs/src/*.ts"]
 }
