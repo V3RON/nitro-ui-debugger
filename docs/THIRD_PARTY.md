@@ -267,7 +267,7 @@ All of it is on `NitroDebug`, and safe to call from any thread.
 | `reply.sendBlob(bytes)` | Attaches `Data` or a `ByteArray` to this reply and returns its index. |
 
 - **Threads:** handlers and listeners run on the debugger's routing thread. Never block it: every other request on the device waits behind you. On Android that thread has no `Looper`.
-- **Replies:** answer every request once, now or later. The first answer counts. A request you never answer times out.
+- **Replies:** answer every request once, now or later. The first answer counts. A request you never answer times out for the tool but stays in your app's memory, so always answer, with an error if need be.
 - **Errors:** start the message with `InvalidParams: `, `MethodNotFound: `, `TargetUnavailable: ` or `Timeout: ` to pick the code; otherwise it's `Internal`. A handler that throws answers with the error's text.
 - **Bytes:** call `sendBlob` before `success`, and put `{ "channel": <index> }` in your JSON. It copies the bytes and returns -1 beyond 64 blobs or after the reply.
 - **Events:** best effort, and `emit` never fails. An event is dropped while disconnected, if it's over 1 MiB or if `json` isn't JSON.

@@ -28,7 +28,7 @@ object NitroDebug {
     fun handle(method: String, params: String, reply: Reply)
   }
 
-  /** One request's answer. The first [success] or [failure] counts; a request nobody answers times out. */
+  /** One request's answer. The first [success] or [failure] counts; answer every request: the tool gets `Timeout`, but an unanswered request stays in memory. */
   class Reply internal constructor(private val ticket: Long) {
     /** Answers with a result, as JSON text. */
     fun success(json: String = "null") = NitroDebugNative.nativeSuccess(ticket, json.utf8())
@@ -85,6 +85,9 @@ object NitroDebug {
   private val available: Boolean by lazy {
     BuildConfig.DEBUG && try {
       System.loadLibrary("NitroUIRuntime")
+      // A build type whose Kotlin says Debug but whose native code was built as Release has no such
+      // method: find out here, once, instead of throwing into the library later.
+      NitroDebugNative.nativeIsEnabled(ByteArray(0))
       true
     } catch (error: LinkageError) {
       Log.w(LOG_TAG, "NitroDebug does nothing: $error")

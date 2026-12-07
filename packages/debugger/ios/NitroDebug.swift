@@ -17,7 +17,7 @@ public enum NitroDebug {
   /// Runs on the debugger's routing thread.
   public typealias Handler = @Sendable (_ method: String, _ params: String, _ reply: Reply) throws -> Void
 
-  /// One request's answer. The first `success` or `failure` counts; a request nobody answers times out.
+  /// One request's answer. The first `success` or `failure` counts; answer every request: the tool gets `Timeout`, but an unanswered request stays in memory.
   public struct Reply: Sendable {
     fileprivate let ticket: UInt64
 
