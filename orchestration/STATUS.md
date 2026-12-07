@@ -28,7 +28,7 @@ Wave 2: T1, T2, T3 merged (wire + ABI frozen). Wave 2 done: T1–T4, T7, T8 merg
 
 - Free disk at last check: about 146 GB on 2026-12-07 (minimum for native builds: 8 GB).
 - Devices in use: none. Final e2e done; build output deleted.
-- **Final holistic review:** r1 CHANGES_REQUIRED (reviews/final-r1.md). Fixed: spike logs scrubbed (307749d; history still holds the old content, user to decide on a rewrite); T12 merged (73ca647: SPEC marks, stale text, §13, C.1); e2e log force-added (f9ae8a9; `*.log` is ignored). r2 `rev-final-r2` running. Then the report.
+- **Final holistic review:** r1 CHANGES_REQUIRED (reviews/final-r1.md), fixed; **r2 PASS** (reviews/final-r2.md); its two doc nits fixed. **v1 done** per ORCHESTRATION §11; report sent to the user. Open for the user: whether to rewrite git history to drop the old spike-log content.
 - Dev server: not running.
 
 ## Decisions on record

@@ -6,7 +6,7 @@ Rules for building the debug stack described in [`SPEC.md`](SPEC.md) with one or
 
 | What | Where | Notes |
 |---|---|---|
-| Specification | `SPEC.md` (v0.2) | Wins over everything else. Changes go through §8. |
+| Specification | `SPEC.md` (v1) | Wins over everything else. Changes go through §8. |
 | Spike code (reference, read-only) | `spikes/SpikeApp/Modules/{SpikeDebug,SpikeThird,SpikeHard}` | Working iOS + Android code for most device-side parts. Copy and harden it; don't import from it. |
 | Spike logs | `spikes/spike-hub-all.jsonl`, `spikes/*.log` | Evidence behind the `[S-n]` marks. |
 | simlock link (MIT, © Szymon Chmal) | `spikes/link/extracted/src/link` + `ports/` | Copied verbatim from simlock `e2a48daa`. This is the source to extract from. Don't read `~/simlock` (the local checkout is 71 commits behind). |

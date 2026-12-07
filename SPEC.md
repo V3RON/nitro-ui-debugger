@@ -600,7 +600,7 @@ Code and how to rerun: [`spikes/link/README.md`](spikes/link/README.md). Raw out
   - JS `emit` added; JS handlers are synchronous in v1 (§6.4).
 - **C ABI:** `unregister_domain`, `unsubscribe`, `is_enabled` and `set_enabled_listener` appended before v1 ships, plus the thread, lifetime and versioning contract (§8.1).
 - **Plugin:** detects the dev server positively from `argv[1]` (§7.1).
-- **Release:** the module still ships, so its HybridObjects and the Kotlin initializer must do nothing; a Release CI gate added (§9).
+- **Release:** the module still ships, so its HybridObjects and the Kotlin initializer must do nothing; a Release gate added (§9; `scripts/e2e-release.ts`, run by hand, no CI in v1).
 - **Packaging:** NitroUI packages are peerDependencies (§3).
 - **v1 domains:** `Device`, `Target`, `Log`, `Screenshot` (§12) (`Log` and `Screenshot` later deferred, see C.1).
 
