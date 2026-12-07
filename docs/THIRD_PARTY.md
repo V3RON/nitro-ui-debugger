@@ -118,7 +118,7 @@ Inside a handler, `sendBlob(arrayBuffer)` attaches bytes to the reply and return
   }
 ```
 
-`sendBlob` throws outside a handler, so events can't carry bytes. It copies the buffer, and one reply carries at most 64 blobs.
+`sendBlob` throws outside a handler, so events can't carry bytes. Pass a buffer holding only your bytes: a typed array's `.buffer` can be larger, so the example sends `bytes.slice().buffer`. `sendBlob` copies the buffer, and one reply carries at most 64 blobs.
 
 ## From Swift and Kotlin
 
