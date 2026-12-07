@@ -186,10 +186,11 @@ foreach(symbol
 endforeach()
 ```
 
-A misspelled name is accepted silently. After a build, check that each symbol is in the library:
+A misspelled name is accepted silently. After a Debug build, take the library out of the APK and check that each symbol is in it. `llvm-nm` comes with the NDK, under `toolchains/llvm/prebuilt/<host>/bin/`.
 
 ```sh
-llvm-nm -D libNitroUIRuntime.so | grep nativeBind
+unzip -o android/app/build/outputs/apk/debug/app-debug.apk 'lib/arm64-v8a/libNitroUIRuntime.so' -d /tmp/apk
+llvm-nm -D --defined-only /tmp/apk/lib/arm64-v8a/libNitroUIRuntime.so | grep -e nativeBind -e nitro_debug_api_v1
 ```
 
 ## The functions
